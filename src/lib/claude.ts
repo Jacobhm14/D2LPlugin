@@ -1,0 +1,241 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type { z } from "zod";
+import type { ExtractedSource, SourceBlock } from "./extract";
+import {
+  GradeSchema,
+  StudySetSchema,
+  SyllabusDigestSchema,
+  WeekPlanSchema,
+  type Grade,
+  type StudySet,
+  type SyllabusDigest,
+  type WeekPlan,
+} from "./schemas";
+import { addUsage, type ModelId, type Settings } from "./storage";
+
+// $ per million tokens (input, output). Haiku 5.5 is cheaper under 100K input; we use
+// the base rate, so the estimate can run slightly low on very long Haiku prompts.
+const PRICES: Record<ModelId, [number, number]> = {
+  "claude-opus-5-5": [4, 20],
+  "claude-sonnet-5-5": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
+};
+
+export const MODEL_LABELS: Record<ModelId, string> = {
+  "claude-opus-5-5": "Claude Opus 5.5 (best quality)",
+  "claude-sonnet-5-5": "Claude Sonnet 5.5 (cheaper, fast)",
+  "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)",
+};
+
+export class ClaudeError extends Error {}
+
+function client(settings: Settings): Anthropic {
+  if (!settings.apiKey) throw new ClaudeError("Add your Anthropic API key in Settings first.");
+  // The key lives only in this browser's extension storage and is sent only to api.anthropic.com.
+  return new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+}
+
+interface CallOptions<S extends z.ZodType> {
+  system: string;
+  content: SourceBlock[];
+  schema: S;
+  effort?: "low" | "medium" | "high";
+  maxTokens?: number;
+  signal?: AbortSignal;
+}
+
+async function structuredCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
+  const c = client(settings);
+  let msg;
+  try {
+    const stream = c.beta.messages.stream(
+      {
+        model: settings.model,
+        max_tokens: opts.maxTokens ?? 32000,
+        system: opts.system,
+        messages: [{ role: "user", content: opts.content }],
+        output_config: { effort: opts.effort ?? "medium", format: betaZodOutputFormat(opts.schema) },
+        // If a safety classifier declines (rare for course material), the API retries
+        // on a fallback model inside the same call.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: settings.model === "claude-haiku-5-5" ? undefined : "default",
+      },
+      { signal: opts.signal },
+    );
+    msg = await stream.finalMessage();
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new ClaudeError("Your API key was rejected. Check it in Settings.");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new ClaudeError("Your API key doesn't have access to this model.");
+    if (e instanceof Anthropic.RateLimitError) throw new ClaudeError("Rate limited by the Claude API. Wait a minute and try again.");
+    if (e instanceof Anthropic.BadRequestError) throw new ClaudeError(`Claude couldn't process this request: ${e.message}`);
+    if (e instanceof Anthropic.APIUserAbortError) throw new ClaudeError("Cancelled.");
+    if (e instanceof Anthropic.APIConnectionError) throw new ClaudeError("Couldn't reach the Claude API. Check your connection.");
+    throw e;
+  }
+
+  const [inRate, outRate] = PRICES[settings.model];
+  const u = msg.usage;
+  const input = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+  await addUsage({
+    inputTokens: input,
+    outputTokens: u.output_tokens,
+    costUsd: (input * inRate + u.output_tokens * outRate) / 1e6,
+    requests: 1,
+  });
+
+  if (msg.stop_reason === "refusal") throw new ClaudeError("Claude declined this request.");
+  if (msg.stop_reason === "max_tokens") throw new ClaudeError("The response was too long and got cut off. Try selecting less content.");
+  if (!msg.parsed_output) throw new ClaudeError("Claude's response couldn't be read. Try again.");
+  return msg.parsed_output as z.infer<S>;
+}
+
+function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
+  return sources.flatMap((s) => s.blocks);
+}
+
+// ---------------- Study material ----------------
+
+export interface StudyOptions {
+  flashcards: number;
+  multipleChoice: number;
+  shortAnswer: number;
+  focus: string;
+}
+
+const STUDY_SYSTEM = `You are a study coach for a university student. You turn their own course materials into study material.
+
+Ground everything in the provided materials. If you add a fact that is not in them, mark it "(beyond the material)". Prefer questions that test understanding, application and connections between ideas over trivia such as page numbers or who said what. Spread questions across the whole material, not just the start. Mix difficulty. Multiple-choice distractors should be plausible misconceptions, never joke answers, and the correct option's position should vary. Keep flashcards atomic: one idea per card. Use plain Markdown in the summary; use LaTeX-free notation for math (e.g. x^2, sqrt(x)).`;
+
+export async function generateStudySet(
+  settings: Settings,
+  courseName: string,
+  sources: ExtractedSource[],
+  opts: StudyOptions,
+  signal?: AbortSignal,
+): Promise<StudySet> {
+  const request = `Course: ${courseName}
+Materials: ${sources.map((s) => `"${s.title}"`).join(", ")}
+
+Create a study set with:
+- a study summary
+- the key terms
+- ${opts.flashcards} flashcards
+- ${opts.multipleChoice} multiple-choice questions (4 options each)
+- ${opts.shortAnswer} short-answer questions
+${opts.focus.trim() ? `\nFocus on: ${opts.focus.trim()}` : ""}`;
+  return structuredCall(settings, {
+    system: STUDY_SYSTEM,
+    content: [...sourcesToContent(sources), { type: "text", text: request }],
+    schema: StudySetSchema,
+    effort: "medium",
+    signal,
+  });
+}
+
+export async function gradeShortAnswer(
+  settings: Settings,
+  q: StudySet["shortAnswer"][number],
+  answer: string,
+): Promise<Grade> {
+  return structuredCall(settings, {
+    system:
+      "You grade a student's short answer fairly and encouragingly against a model answer and rubric. Accept answers that are correct in substance even if worded differently.",
+    content: [
+      {
+        type: "text",
+        text: `Question: ${q.question}\n\nModel answer: ${q.modelAnswer}\n\nRubric: ${q.rubric}\n\nStudent answer: ${answer}`,
+      },
+    ],
+    schema: GradeSchema,
+    effort: "low",
+    maxTokens: 4000,
+  });
+}
+
+// ---------------- Planner ----------------
+
+export async function digestSyllabus(settings: Settings, courseName: string, source: ExtractedSource): Promise<SyllabusDigest> {
+  return structuredCall(settings, {
+    system:
+      "You extract structured facts from a course syllabus or schedule. Copy dates and items faithfully; do not invent anything. When the syllabus gives week numbers with a term start date, convert them to concrete YYYY-MM-DD dates; otherwise leave isoDate null.",
+    content: [...source.blocks, { type: "text", text: `Course: ${courseName}. Extract the syllabus facts.` }],
+    schema: SyllabusDigestSchema,
+    effort: "medium",
+  });
+}
+
+export interface PlanInput {
+  weekStart: Date;
+  timeZone: string;
+  days: string[]; // e.g. "Mon 2026-12-14"
+  prefs: Settings["planner"];
+  courses: {
+    name: string;
+    deadlines: string[]; // human-readable lines with local times
+    calendar: string[];
+    syllabus: SyllabusDigest | null;
+  }[];
+  extraNotes: string;
+}
+
+const PLAN_SYSTEM = `You are a planning assistant for a university student. Build a realistic weekly study plan.
+
+Rules:
+- Schedule only between the student's day start and day end, and respect their notes about other commitments and class meeting times.
+- Aim near the student's target study hours per day; never stack more than 3 blocks back-to-back without a gap.
+- Front-load work before deadlines: finish assignments at least a day early when possible, and spread exam prep over several days.
+- Make every block specific to the material (chapters, topics, assignment names) using the syllabus schedule and D2L items.
+- Include in "deadlines" every due item in the week from D2L and the syllabus, de-duplicated.
+- Dates are YYYY-MM-DD and times HH:MM in the student's local time zone.`;
+
+export async function generateWeekPlan(settings: Settings, input: PlanInput, signal?: AbortSignal): Promise<WeekPlan> {
+  const p = input.prefs;
+  const courseText = input.courses
+    .map((c) => {
+      const syl = c.syllabus
+        ? `Syllabus digest:\n${JSON.stringify(c.syllabus)}`
+        : "Syllabus: not available";
+      return `## ${c.name}
+D2L items due (local time):
+${c.deadlines.length ? c.deadlines.map((d) => `- ${d}`).join("\n") : "- none found"}
+Calendar events:
+${c.calendar.length ? c.calendar.map((d) => `- ${d}`).join("\n") : "- none"}
+${syl}`;
+    })
+    .join("\n\n");
+
+  const text = `Plan the week of ${input.days[0]} through ${input.days[input.days.length - 1]}.
+Time zone: ${input.timeZone}
+Days: ${input.days.join(", ")}
+
+Student preferences:
+- Day window: ${p.dayStart} to ${p.dayEnd}
+- Target study hours: ${p.weekdayHours}h on weekdays, ${p.weekendHours}h on weekend days
+- Preferred block length: ${p.blockMinutes} minutes
+- Notes: ${p.notes || "none"}
+${input.extraNotes.trim() ? `- This week specifically: ${input.extraNotes.trim()}` : ""}
+
+Courses:
+
+${courseText}`;
+
+  return structuredCall(settings, {
+    system: PLAN_SYSTEM,
+    content: [{ type: "text", text }],
+    schema: WeekPlanSchema,
+    effort: "medium",
+    signal,
+  });
+}
+
+export async function testApiKey(settings: Settings): Promise<void> {
+  const c = client(settings);
+  try {
+    await c.models.retrieve(settings.model);
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new ClaudeError("That API key was rejected.");
+    if (e instanceof Anthropic.NotFoundError) throw new ClaudeError("Key works, but this model isn't available to it.");
+    throw e;
+  }
+}

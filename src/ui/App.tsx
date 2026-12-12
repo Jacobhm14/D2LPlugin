@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { D2LClient, parseContentUrl, type Course } from "../lib/d2l";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/storage";
+import { Ctx, errorMessage, type AppCtx, type TabId } from "./hooks";
+import { PlannerTab } from "./PlannerTab";
+import { ReviewTab } from "./ReviewTab";
+import { SettingsTab } from "./SettingsTab";
+import { StudyTab } from "./StudyTab";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "study", label: "Study" },
+  { id: "planner", label: "Planner" },
+  { id: "review", label: "Review" },
+  { id: "settings", label: "Settings" },
+];
+
+export function App() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [tab, setTab] = useState<TabId>("study");
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [coursesError, setCoursesError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [pageContext, setPageContext] = useState<AppCtx["pageContext"]>(null);
+
+  useEffect(() => {
+    loadSettings().then((s) => {
+      setSettings(s);
+      if (!s.apiKey) setTab("settings");
+    });
+  }, []);
+
+  const origin = settings?.d2lOrigin ?? DEFAULT_SETTINGS.d2lOrigin;
+  const d2l = useMemo(() => new D2LClient(origin), [origin]);
+
+  useEffect(() => {
+    if (!settings) return;
+    setCourses(null);
+    setCoursesError(null);
+    d2l
+      .getCourses()
+      .then(setCourses)
+      .catch((e) => setCoursesError(errorMessage(e)));
+  }, [d2l, reloadKey, !!settings]);
+
+  // Track which D2L page is open so "this page" can be preselected.
+  useEffect(() => {
+    const check = async () => {
+      const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
+      setPageContext(t?.url?.startsWith(origin) ? parseContentUrl(t.url) : null);
+    };
+    check();
+    const onActivated = () => void check();
+    const onUpdated = (_id: number, info: chrome.tabs.OnUpdatedInfo) => {
+      if (info.url) void check();
+    };
+    chrome.tabs.onActivated.addListener(onActivated);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => {
+      chrome.tabs.onActivated.removeListener(onActivated);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+    };
+  }, [origin]);
+
+  if (!settings) return <div class="pad muted">Loading…</div>;
+
+  const ctx: AppCtx = {
+    settings,
+    updateSettings: async (s) => {
+      await saveSettings(s);
+      setSettings(s);
+    },
+    d2l,
+    courses,
+    coursesError,
+    reloadCourses: () => setReloadKey((k) => k + 1),
+    pageContext,
+    goTo: setTab,
+  };
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <div class="app">
+        <nav class="tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              class={tab === t.id ? "tab active" : "tab"}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <main class="content">
+          {/* Keep tabs mounted so in-progress work survives switching. */}
+          <div hidden={tab !== "study"}>
+            <StudyTab />
+          </div>
+          <div hidden={tab !== "planner"}>
+            <PlannerTab />
+          </div>
+          <div hidden={tab !== "review"}>{tab === "review" && <ReviewTab />}</div>
+          <div hidden={tab !== "settings"}>
+            <SettingsTab />
+          </div>
+        </main>
+      </div>
+    </Ctx.Provider>
+  );
+}

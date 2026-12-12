@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "D2L Study & Planner (Claude)",
+  "short_name": "D2L Study",
+  "version": "0.1.0",
+  "description": "Turns Brightspace course content into study material and builds weekly plans with Claude.",
+  "minimum_chrome_version": "116",
+  "action": { "default_title": "Open D2L Study & Planner" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "src/sidepanel/index.html" },
+  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "downloads"],
+  "host_permissions": [
+    "https://kennesaw.view.usg.edu/*",
+    "https://api.anthropic.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

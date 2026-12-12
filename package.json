@@ -1,0 +1,35 @@
+{
+  "name": "d2l-study-planner",
+  "version": "0.1.0",
+  "description": "Chrome extension: Claude-powered study material and weekly planner for D2L Brightspace",
+  "scripts": {
+    "dev": "vite build --watch --mode development",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jacobhm14/D2LPlugin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Jacobhm14/D2LPlugin/issues"
+  },
+  "homepage": "https://github.com/Jacobhm14/D2LPlugin#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.1",
+    "preact": "^11.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/chrome": "^0.3.10",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
