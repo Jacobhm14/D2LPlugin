@@ -45,9 +45,17 @@ interface CallOptions<S extends z.ZodType> {
   signal?: AbortSignal;
 }
 
+let inFlight = 0;
+
+/** Number of Claude requests currently running. */
+export function claudeCallsInFlight(): number {
+  return inFlight;
+}
+
 async function structuredCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
   const c = client(settings);
   let msg;
+  inFlight++;
   try {
     const stream = c.beta.messages.stream(
       {
@@ -72,6 +80,8 @@ async function structuredCall<S extends z.ZodType>(settings: Settings, opts: Cal
     if (e instanceof Anthropic.APIUserAbortError) throw new ClaudeError("Cancelled.");
     if (e instanceof Anthropic.APIConnectionError) throw new ClaudeError("Couldn't reach the Claude API. Check your connection.");
     throw e;
+  } finally {
+    inFlight--;
   }
 
   const [inRate, outRate] = PRICES[settings.model];

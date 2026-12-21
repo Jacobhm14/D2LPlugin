@@ -35,10 +35,17 @@ PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), Po
 ## Development
 
 ```bash
-npm run dev        # rebuilds dist/ on change
+npm run dev        # rebuilds dist/ on change and reloads the extension
 npm run typecheck
 npm test
 ```
+
+Load `dist` once with **Load unpacked**, keep **Developer mode** on (Chrome disables the extension on reload otherwise), then leave `npm run dev` running. While the side panel is open:
+
+- UI and library changes refresh the panel in place.
+- `manifest.json` and `background.ts` changes reload the whole extension, which closes the panel. Click the extension icon to reopen it.
+
+Refreshing waits for running Claude requests to finish, but clears unsaved input. If the panel is closed, it catches up the next time you open it. Run `npm run build` for a normal build without auto-reload.
 
 Code layout:
 
