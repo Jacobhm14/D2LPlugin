@@ -15,7 +15,7 @@ It reads D2L using your existing login, so you don't need an API key from your s
    npm run build
    ```
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose the `dist` folder.
-3. Pin the extension, open D2L and sign in, then click the extension icon to open the side panel.
+3. Pin the extension, open D2L and sign in, then click the extension icon or press **Alt+S** to open the side panel. You can change the shortcut at `chrome://extensions/shortcuts`.
 4. Connect your Claude plan (Windows only for now):
    1. [Install Claude Code](https://code.claude.com/docs/en/setup) if you don't have it.
    2. In the extension's **Settings** tab, copy the `npm run connect …` command and run it in this folder. It registers a small helper with Chrome and Edge for your Windows user.
