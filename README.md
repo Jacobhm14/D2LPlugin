@@ -5,7 +5,7 @@ A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set 
 - **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. Missed quiz questions go to a **Review** tab for later.
 - **Plan:** read each course's syllabus plus D2L due dates and calendar events, then build a weekly study plan around your hours and commitments. Export it as an `.ics` file for Outlook.
 
-Everything runs in your browser. It reads D2L using your existing login, so you don't need an API key from your school. Claude is called with your own Anthropic API key, which is stored only in the extension's local storage.
+It reads D2L using your existing login, so you don't need an API key from your school. Claude runs on your own Claude plan (Pro or Max) through [Claude Code](https://code.claude.com/docs/en/setup) on your computer, so you don't need an Anthropic API key either.
 
 ## Install (developer mode)
 
@@ -16,7 +16,14 @@ Everything runs in your browser. It reads D2L using your existing login, so you 
    ```
 2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose the `dist` folder.
 3. Pin the extension, open D2L and sign in, then click the extension icon to open the side panel.
-4. In **Settings**, paste an API key from [console.anthropic.com](https://console.anthropic.com/settings/keys) and click **Test key**.
+4. Connect your Claude plan (Windows only for now):
+   1. [Install Claude Code](https://code.claude.com/docs/en/setup) if you don't have it.
+   2. In the extension's **Settings** tab, copy the `npm run connect …` command and run it in this folder. It registers a small helper with Chrome and Edge for your Windows user.
+   3. Click **Check connection**. If you aren't signed in yet, click **Sign in to Claude** and finish in the window that opens.
+
+On other systems, or to pay per request instead, set **Use Claude with** to **An Anthropic API key** and paste a key from [console.anthropic.com](https://console.anthropic.com/settings/keys). It's stored only in the extension's local storage.
+
+If you move this folder or the extension's ID changes, run the command from Settings again.
 
 After pulling changes, run `npm run build` again and click the reload icon on the extension card.
 
@@ -26,7 +33,7 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
-- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, and an estimated cost counter.
+- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, and a usage counter.
 
 ## Supported files
 
@@ -54,10 +61,14 @@ Code layout:
 | `src/lib/d2l.ts` | Brightspace API client (courses, content, files, due items, calendar) using the browser session |
 | `src/lib/extract.ts` | Converts D2L files into Claude content blocks |
 | `src/lib/claude.ts` | Claude calls with structured outputs: study sets, grading, syllabus digests, weekly plans |
+| `src/lib/claude-code.ts` | Sends requests to Claude Code through the helper, so they use your Claude plan |
+| `native/*` | The helper Chrome starts to run Claude Code, and its installer (`npm run connect`) |
 | `src/lib/ics.ts` | Outlook/iCalendar export |
 | `src/ui/*` | Side panel UI (Preact) |
 
 ## Notes
 
 - Use it in line with your courses' AI policies. It's built for studying your own materials, not for graded quizzes or assignments.
-- Costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.5 and about half that on Sonnet 5.5. The Settings tab shows a running estimate.
+- On a Claude plan, requests count toward the same usage limits as Claude and Claude Code. The extension never sees your Claude login, and Claude Code runs with all its tools turned off.
+- Using your plan this way is for running the extension yourself. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) developers to offer Claude.ai login in their own products or route requests through users' plans, so if you publish this for others, use API keys or get Anthropic's approval.
+- With an API key, costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.5 and about half that on Sonnet 5.5. The Settings tab shows a running estimate.

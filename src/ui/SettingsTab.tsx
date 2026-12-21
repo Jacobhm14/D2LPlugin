@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { MODEL_LABELS, testApiKey } from "../lib/claude";
 import { clearAllData, loadUsage, resetUsage, type ModelId, type Settings, type Usage } from "../lib/storage";
 import { errorMessage, useApp } from "./hooks";
+import { PlanConnection } from "./PlanConnection";
 
 export function SettingsTab() {
   const { settings, updateSettings, reloadCourses } = useApp();
@@ -54,29 +55,45 @@ export function SettingsTab() {
       <section class="card">
         <h2>Claude</h2>
         <label class="field">
-          <span>Anthropic API key</span>
-          <div class="row">
-            <input
-              class="grow"
-              type={(showKey ? "text" : "password") as "text"}
-              autocomplete="off"
-              spellcheck={false}
-              value={draft.apiKey}
-              placeholder="sk-ant-…"
-              onInput={(e) => setDraft({ ...draft, apiKey: e.currentTarget.value })}
-            />
-            <button class="secondary" onClick={() => setShowKey(!showKey)}>
-              {showKey ? "Hide" : "Show"}
-            </button>
-          </div>
+          <span>Use Claude with</span>
+          <select
+            value={draft.connection}
+            onChange={(e) => setDraft({ ...draft, connection: e.currentTarget.value as Settings["connection"] })}
+          >
+            <option value="plan">Your Claude plan (Pro or Max)</option>
+            <option value="apiKey">An Anthropic API key</option>
+          </select>
         </label>
-        <p class="small muted">
-          Create a key at{" "}
-          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-            console.anthropic.com
-          </a>
-          . It's stored only in this browser and sent only to Anthropic.
-        </p>
+        {draft.connection === "plan" ? (
+          <PlanConnection />
+        ) : (
+          <>
+            <label class="field">
+              <span>Anthropic API key</span>
+              <div class="row">
+                <input
+                  class="grow"
+                  type={(showKey ? "text" : "password") as "text"}
+                  autocomplete="off"
+                  spellcheck={false}
+                  value={draft.apiKey}
+                  placeholder="sk-ant-…"
+                  onInput={(e) => setDraft({ ...draft, apiKey: e.currentTarget.value })}
+                />
+                <button class="secondary" onClick={() => setShowKey(!showKey)}>
+                  {showKey ? "Hide" : "Show"}
+                </button>
+              </div>
+            </label>
+            <p class="small muted">
+              Create a key at{" "}
+              <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
+                console.anthropic.com
+              </a>
+              . It's stored only in this browser and sent only to Anthropic.
+            </p>
+          </>
+        )}
         <label class="field">
           <span>Model</span>
           <select value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.currentTarget.value as ModelId })}>
@@ -87,9 +104,11 @@ export function SettingsTab() {
             ))}
           </select>
         </label>
-        <button class="secondary" disabled={!draft.apiKey.trim()} onClick={test}>
-          Test key
-        </button>
+        {draft.connection === "apiKey" && (
+          <button class="secondary" disabled={!draft.apiKey.trim()} onClick={test}>
+            Test key
+          </button>
+        )}
       </section>
 
       <section class="card">
@@ -171,7 +190,10 @@ export function SettingsTab() {
             {(usage.outputTokens / 1000).toFixed(0)}K out · about <strong>${usage.costUsd.toFixed(2)}</strong>
           </p>
         )}
-        <p class="small muted">An estimate from list prices. Your Anthropic console shows the exact bill.</p>
+        <p class="small muted">
+          API key costs are estimated from list prices; your Anthropic console shows the exact bill. Requests on your
+          Claude plan count toward its usage limits and add $0 here.
+        </p>
         <div class="row">
           <button
             class="secondary"

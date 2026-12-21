@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { getPlanStatus } from "../lib/claude-code";
 import { D2LClient, parseContentUrl, type Course } from "../lib/d2l";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/storage";
 import { Ctx, errorMessage, type AppCtx, type TabId } from "./hooks";
@@ -25,7 +26,14 @@ export function App() {
   useEffect(() => {
     loadSettings().then((s) => {
       setSettings(s);
-      if (!s.apiKey) setTab("settings");
+      if (s.connection === "apiKey") {
+        if (!s.apiKey) setTab("settings");
+      } else {
+        getPlanStatus().then(
+          (p) => !p.loggedIn && setTab("settings"),
+          () => setTab("settings"),
+        );
+      }
     });
   }, []);
 

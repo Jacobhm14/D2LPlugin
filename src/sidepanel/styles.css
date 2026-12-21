@@ -188,3 +188,9 @@ textarea + .row { margin-top: 8px; }
   .spinner { animation-duration: 2s; }
   * { transition: none !important; }
 }
+
+/* Claude plan connection */
+.plan-connection { align-items: flex-start; margin-bottom: 12px; }
+.plan-connection p { margin: 0; }
+.plan-connection .row { align-self: stretch; }
+.command { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; }

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { z } from "zod";
+import { z } from "zod";
+import { ClaudeError, runOnPlan } from "./claude-code";
 import type { ExtractedSource, SourceBlock } from "./extract";
 import {
   GradeSchema,
@@ -28,8 +29,6 @@ export const MODEL_LABELS: Record<ModelId, string> = {
   "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)",
 };
 
-export class ClaudeError extends Error {}
-
 function client(settings: Settings): Anthropic {
   if (!settings.apiKey) throw new ClaudeError("Add your Anthropic API key in Settings first.");
   // The key lives only in this browser's extension storage and is sent only to api.anthropic.com.
@@ -53,9 +52,36 @@ export function claudeCallsInFlight(): number {
 }
 
 async function structuredCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
+  inFlight++;
+  try {
+    return await (settings.connection === "plan" ? planCall(settings, opts) : apiCall(settings, opts));
+  } finally {
+    inFlight--;
+  }
+}
+
+async function planCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
+  const { output, stopReason, usage } = await runOnPlan(
+    {
+      model: settings.model,
+      effort: opts.effort ?? "medium",
+      system: opts.system,
+      schema: z.toJSONSchema(opts.schema, { target: "draft-7" }),
+      content: opts.content,
+    },
+    opts.signal,
+  );
+  // Covered by the plan, so there's no cost to count.
+  await addUsage({ ...usage, costUsd: 0, requests: 1 });
+  if (stopReason === "refusal") throw new ClaudeError("Claude declined this request.");
+  const parsed = opts.schema.safeParse(output);
+  if (!parsed.success) throw new ClaudeError("Claude's response couldn't be read. Try again.");
+  return parsed.data;
+}
+
+async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
   const c = client(settings);
   let msg;
-  inFlight++;
   try {
     const stream = c.beta.messages.stream(
       {
@@ -80,8 +106,6 @@ async function structuredCall<S extends z.ZodType>(settings: Settings, opts: Cal
     if (e instanceof Anthropic.APIUserAbortError) throw new ClaudeError("Cancelled.");
     if (e instanceof Anthropic.APIConnectionError) throw new ClaudeError("Couldn't reach the Claude API. Check your connection.");
     throw e;
-  } finally {
-    inFlight--;
   }
 
   const [inRate, outRate] = PRICES[settings.model];

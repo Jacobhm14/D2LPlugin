@@ -59,7 +59,7 @@ export function StudyTab() {
 
   async function generate() {
     if (!course || !chosen.length) return;
-    if (!settings.apiKey) {
+    if (settings.connection === "apiKey" && !settings.apiKey) {
       goTo("settings");
       return;
     }

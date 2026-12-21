@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite build --watch --mode development",
     "build": "vite build",
+    "connect": "node native/install.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -67,7 +67,7 @@ export function PlannerTab() {
   }
 
   async function build() {
-    if (!settings.apiKey) {
+    if (settings.connection === "apiKey" && !settings.apiKey) {
       goTo("settings");
       return;
     }

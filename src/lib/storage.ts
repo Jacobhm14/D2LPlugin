@@ -17,6 +17,8 @@ export interface PlannerPrefs {
 }
 
 export interface Settings {
+  /** "plan" uses the Claude plan Claude Code is signed in to; "apiKey" bills an Anthropic API key. */
+  connection: "plan" | "apiKey";
   apiKey: string;
   model: ModelId;
   /** Brightspace origin, e.g. https://kennesaw.view.usg.edu */
@@ -25,6 +27,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  connection: "plan",
   apiKey: "",
   model: "claude-opus-5-5",
   d2lOrigin: "https://kennesaw.view.usg.edu",
