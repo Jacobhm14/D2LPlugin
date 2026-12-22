@@ -1,6 +1,6 @@
 // iCalendar (RFC 5545) export. Outlook (desktop, web and mobile) imports .ics files.
 import type { WeekPlan } from "./schemas";
-import { localDateTime, pad } from "./dates";
+import { addDays, localDateTime, pad, ymd } from "./dates";
 
 function utcStamp(d: Date): string {
   return (
@@ -14,7 +14,7 @@ function dateOnly(date: string): string {
 }
 
 export function escapeText(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** Folds a content line to 75 octets per RFC 5545 §3.1. */
@@ -39,17 +39,15 @@ export function foldLine(line: string): string {
   return out.join("\r\n ");
 }
 
-export interface IcsOptions {
+interface IcsOptions {
   includeDeadlines: boolean;
   /** Minutes before a study block to remind; 0 for none. */
   reminderMinutes: number;
-  now?: Date;
-  uidSeed?: string;
+  uidSeed: string;
 }
 
 export function planToIcs(plan: WeekPlan, opts: IcsOptions): string {
-  const now = opts.now ?? new Date();
-  const seed = opts.uidSeed ?? String(now.getTime());
+  const now = new Date();
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -64,7 +62,7 @@ export function planToIcs(plan: WeekPlan, opts: IcsOptions): string {
     const end = localDateTime(b.date, b.end);
     lines.push(
       "BEGIN:VEVENT",
-      `UID:block-${seed}-${i}@d2l-study-planner`,
+      `UID:block-${opts.uidSeed}-${i}@d2l-study-planner`,
       `DTSTAMP:${utcStamp(now)}`,
       `DTSTART:${utcStamp(start)}`,
       `DTEND:${utcStamp(end)}`,
@@ -87,16 +85,14 @@ export function planToIcs(plan: WeekPlan, opts: IcsOptions): string {
 
   if (opts.includeDeadlines) {
     plan.deadlines.forEach((d, i) => {
-      lines.push("BEGIN:VEVENT", `UID:due-${seed}-${i}@d2l-study-planner`, `DTSTAMP:${utcStamp(now)}`);
+      lines.push("BEGIN:VEVENT", `UID:due-${opts.uidSeed}-${i}@d2l-study-planner`, `DTSTAMP:${utcStamp(now)}`);
       if (d.time) {
         const due = localDateTime(d.date, d.time);
         const start = new Date(due.getTime() - 15 * 60_000);
         lines.push(`DTSTART:${utcStamp(start)}`, `DTEND:${utcStamp(due)}`);
       } else {
-        const [y, m, day] = d.date.split("-").map(Number);
-        const next = new Date(y, m - 1, day + 1);
-        const nextStr = `${next.getFullYear()}${pad(next.getMonth() + 1)}${pad(next.getDate())}`;
-        lines.push(`DTSTART;VALUE=DATE:${dateOnly(d.date)}`, `DTEND;VALUE=DATE:${nextStr}`);
+        const next = ymd(addDays(localDateTime(d.date, "00:00"), 1));
+        lines.push(`DTSTART;VALUE=DATE:${dateOnly(d.date)}`, `DTEND;VALUE=DATE:${dateOnly(next)}`);
       }
       lines.push(
         `SUMMARY:${escapeText(`DUE ${d.course}: ${d.title}`)}`,

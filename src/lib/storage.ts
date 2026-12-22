@@ -10,7 +10,7 @@ export type ModelId =
 /** "system" follows the device's light or dark mode. */
 export type Theme = "system" | "light" | "dark";
 
-export interface PlannerPrefs {
+interface PlannerPrefs {
   /** Earliest time a study block may start, "HH:MM" (24h). */
   dayStart: string;
   /** Latest time a study block may end, "HH:MM" (24h). */

@@ -11,10 +11,9 @@ export type SourceBlock = Anthropic.Beta.BetaContentBlockParam;
 
 export interface ExtractedSource {
   title: string;
-  /** "pdf" | "image" | "text" */
   kind: "pdf" | "image" | "text";
   blocks: SourceBlock[];
-  /** Rough size, for warnings and cost estimates. */
+  /** Rough size, to spot files with nothing in them. */
   approxChars: number;
   note?: string;
 }
@@ -36,26 +35,11 @@ export function detectKind(contentType: string, fileName: string | null, url: st
   return "unknown";
 }
 
-export function htmlToText(html: string): string {
-  // DOMParser exists in the side panel; tests use the regex path.
-  if (typeof DOMParser !== "undefined") {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    doc.querySelectorAll("script,style,noscript").forEach((n) => n.remove());
-    doc.querySelectorAll("br,p,div,li,h1,h2,h3,h4,h5,h6,tr").forEach((n) => n.append("\n"));
-    return collapse(doc.body?.textContent ?? "");
-  }
-  return collapse(
-    html
-      .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
-      .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'"),
-  );
+function htmlToText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,noscript").forEach((n) => n.remove());
+  doc.querySelectorAll("br,p,div,li,h1,h2,h3,h4,h5,h6,tr").forEach((n) => n.append("\n"));
+  return collapse(doc.body?.textContent ?? "");
 }
 
 function collapse(s: string): string {

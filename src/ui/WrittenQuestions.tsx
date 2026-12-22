@@ -14,7 +14,6 @@ const VERDICTS: Record<Grade["verdict"], string> = {
 type Props = { saved: SavedSet; questions: StudySet["shortAnswer"] };
 
 export function WrittenQuestions({ saved, questions }: Props) {
-  if (!questions.length) return <p class="muted">No written questions in this set.</p>;
   // Regenerated questions get a new key, so nothing carries over from the old ones.
   return <SavedAnswers key={`${saved.id}:${saved.revision?.written ?? ""}`} saved={saved} questions={questions} />;
 }

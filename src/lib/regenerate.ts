@@ -10,7 +10,7 @@ import { changeCollection, loadCollection, type Settings } from "./storage";
 
 export const DIFFICULTIES: readonly Difficulty[] = ["mixed", "easy", "medium", "hard"];
 
-// Kept out of Settings: the Settings tab saves its whole form, which would put back an older choice.
+// Chosen in the Study tab, so it's stored apart from Settings.
 const BASE_DIFFICULTY = "baseDifficulty";
 
 /** The difficulty the student chose last for a new study set. */
@@ -23,14 +23,12 @@ export const saveBaseDifficulty = (d: Difficulty): Promise<void> => chrome.stora
 
 // ---------------- Regenerating ----------------
 
-export interface RegenerateOptions {
+interface RegenerateOptions {
   difficulty: Difficulty;
   count: number;
 }
 
-export interface Regeneration {
-  setId: string;
-  section: QuestionSection;
+interface Regeneration {
   options: RegenerateOptions;
   /** What's happening now. Null once it has finished. */
   status: string | null;
@@ -80,8 +78,6 @@ export function regenerateQuestions(
     notify(r);
   };
   const r: Regeneration = {
-    setId,
-    section,
     options,
     status: "Finding this set's files…",
     error: null,
@@ -120,7 +116,7 @@ async function replaceQuestions(
   const { topics, added, note: missingNote } = await originalFiles(d2l, saved);
   if (signal.aborted) throw new ClaudeError("Cancelled.");
   const { sources, textbook, note } = await readSources(d2l, {
-    courseId: saved.courseId, topics, added, books: saved.bookIds ?? [], about: focus, signal, onStatus,
+    courseId: saved.courseId, topics, added, about: focus, signal, onStatus,
   });
 
   onStatus("Claude is writing new questions. This usually takes under a minute.");
@@ -161,8 +157,8 @@ async function originalFiles(d2l: D2LClient, saved: SavedSet) {
   const notes: string[] = [];
   if (missing.length) notes.push(`No longer in the course, so not used: ${missing.join(", ")}.`);
   if (lost.length) notes.push(`No longer saved, so not used: ${lost.map((t) => `"${t}"`).join(", ")}.`);
-  if (!saved.bookIds && saved.sourceTitles.length > saved.topicIds.length) {
-    notes.push("Only the course files were used. Older study sets don't keep the textbooks, videos or files added to them.");
+  if (!saved.addedTitles && saved.sourceTitles.length > saved.topicIds.length) {
+    notes.push("If you added pages, videos or files to this older study set, they weren't kept, so they weren't used.");
   }
   return { topics, added, note: notes.join(" ") };
 }

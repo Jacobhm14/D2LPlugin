@@ -66,7 +66,6 @@ async function readFrame(): Promise<FrameContent> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const poll = async (ready: () => boolean, ms: number) => {
     for (let t = 0; t < ms && !ready(); t += 200) await wait(200);
-    return ready();
   };
   const all = <T extends Element>(selector: string): T[] => {
     const out: T[] = [];

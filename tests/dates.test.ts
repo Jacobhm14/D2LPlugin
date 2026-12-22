@@ -23,7 +23,7 @@ describe("dates", () => {
   });
   it("keeps only current-term courses", () => {
     const now = new Date("2026-12-12T12:00:00Z");
-    const base = { code: "", lastAccessed: null, isActive: true };
+    const base = { lastAccessed: null, isActive: true };
     const list = currentCourses(
       [
         { ...base, id: 1, name: "Now", startDate: "2026-08-15T00:00:00Z", endDate: "2026-12-20T00:00:00Z" },

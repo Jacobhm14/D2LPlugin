@@ -16,7 +16,7 @@ export function StudyTab() {
   const { d2l, settings, goTo } = useApp();
   const [part, setPart] = useState<Part>("new");
   const picker = useSourcePicker();
-  const { course, chosen, added, itemCount, books } = picker;
+  const { course, chosen, added, itemCount } = picker;
   const [counts, setCounts] = useState({ flashcards: 15, multipleChoice: 10, shortAnswer: 3 });
   const [difficulty, setDifficulty] = useBaseDifficulty();
   const [focus, setFocus] = useState("");
@@ -49,7 +49,7 @@ export function StudyTab() {
     abortRef.current = ac;
     try {
       const { sources, textbook, note } = await readSources(d2l, {
-        courseId: course.id, topics: chosen, added: added.map((a) => a.source), books, about: focus, signal: ac.signal, onStatus: setStatus,
+        courseId: course.id, topics: chosen, added: added.map((a) => a.source), about: focus, signal: ac.signal, onStatus: setStatus,
       });
       setNote(note);
       setStatus("Claude is writing your study set. This usually takes under a minute.");
@@ -62,7 +62,6 @@ export function StudyTab() {
         sourceTitles: [...chosen.map((t) => t.title), ...added.map((a) => a.source.title), ...(textbook ? [textbook.title] : [])],
         createdAt: new Date().toISOString(),
         set,
-        bookIds: books,
         addedTitles: added.map((a) => a.source.title),
         focus,
         difficulty: { quiz: difficulty, written: difficulty },

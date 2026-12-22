@@ -9,22 +9,14 @@ import {
   MAX_QUIZ_MISSES,
   missesFor,
   overallProgress,
+  PHASE_LABELS,
   startTutor,
-  type Phase,
   type TutorSession,
 } from "../lib/tutor";
 import { errorMessage, useApp } from "./hooks";
 import { ActionBar, BackButton, Icon, SavedRow } from "./parts";
 import { pickedHint, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
 import { TutorView } from "./TutorView";
-import "./tutor.css";
-
-const PHASE_LABELS: Record<Phase, string> = {
-  diagnostic: "Finding your level",
-  learning: "Learning",
-  final: "Final assessment",
-  mastered: "Mastered",
-};
 
 interface Props {
   /** False while another tab, or the other part of Review, is showing. */
@@ -39,7 +31,7 @@ interface Props {
 export function TutorHome({ visible, missed, workOn }: Props) {
   const { d2l, settings, goTo } = useApp();
   const picker = useSourcePicker();
-  const { course, chosen, added, itemCount, books } = picker;
+  const { course, chosen, added, itemCount } = picker;
   const [topic, setTopic] = useState("");
   const [target, setTarget] = useState<4 | 5>(4);
   const [useMisses, setUseMisses] = useState(true);
@@ -101,7 +93,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
     abortRef.current = ac;
     try {
       const { sources, textbook, note } = await readSources(d2l, {
-        courseId: course.id, topics: chosen, added: added.map((a) => a.source), books, about: topic, signal: ac.signal, onStatus: setStatus,
+        courseId: course.id, topics: chosen, added: added.map((a) => a.source), about: topic, signal: ac.signal, onStatus: setStatus,
       });
       setNote(note);
       setStatus("Claude is planning your session. This can take a minute.");

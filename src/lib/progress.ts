@@ -226,7 +226,7 @@ async function recoverUnsaved(): Promise<void> {
 }
 
 /** Saves answers shortly after the student stops typing. */
-export function answerSaver(saved: SetRef, delay = 300) {
+export function answerSaver(saved: SetRef) {
   // Kept until storage confirms, so a failed or interrupted save is tried again.
   const unsaved = new Map<number, string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -243,7 +243,7 @@ export function answerSaver(saved: SetRef, delay = 300) {
     type(i: number, text: string): void {
       unsaved.set(i, text);
       clearTimeout(timer);
-      timer = setTimeout(() => void flush().catch(() => {}), delay);
+      timer = setTimeout(() => void flush().catch(() => {}), 300);
     },
     flush,
     /**

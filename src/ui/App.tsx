@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getPlanStatus } from "../lib/claude-code";
 import { D2LClient, parseContentUrl, type Course } from "../lib/d2l";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/storage";
-import { Ctx, errorMessage, type AppCtx, type TabId } from "./hooks";
+import { Ctx, errorMessage, type AppCtx, type SettingsPart, type TabId } from "./hooks";
 import { PlannerTab } from "./PlannerTab";
 import { ReviewTab } from "./ReviewTab";
 import { SettingsTab } from "./SettingsTab";
@@ -22,6 +22,7 @@ export function App() {
   const latest = useRef<Settings | null>(null);
   latest.current = settings;
   const [tab, setTab] = useState<TabId>("study");
+  const [settingsPart, setSettingsPart] = useState<SettingsPart>("general");
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -94,7 +95,10 @@ export function App() {
     reloadCourses: () => setReloadKey((k) => k + 1),
     pageContext,
     openTab,
-    goTo: setTab,
+    goTo: (to, part = "general") => {
+      setTab(to);
+      if (to === "settings") setSettingsPart(part);
+    },
   };
 
   return (
@@ -125,7 +129,7 @@ export function App() {
             <PlannerTab />
           </div>
           <div class="page" hidden={tab !== "settings"}>
-            <SettingsTab visible={tab === "settings"} />
+            <SettingsTab visible={tab === "settings"} part={settingsPart} onPart={setSettingsPart} />
           </div>
         </main>
       </div>

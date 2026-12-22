@@ -16,10 +16,12 @@ export interface AppCtx {
   pageContext: { courseId: number; topicId: number | null } | null;
   /** The web page in the active tab, in or outside D2L. */
   openTab: OpenTab | null;
-  goTo: (tab: TabId) => void;
+  /** Opens a tab. Settings opens on its general part unless another is asked for. */
+  goTo: (tab: TabId, settingsPart?: SettingsPart) => void;
 }
 
 export type TabId = "study" | "planner" | "review" | "settings";
+export type SettingsPart = "general" | "memory";
 
 export const Ctx = createContext<AppCtx | null>(null);
 

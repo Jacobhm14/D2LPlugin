@@ -24,7 +24,6 @@ interface Props {
   session: TutorSession;
   /** False while another tab covers the conversation. */
   visible: boolean;
-  onChange?: (s: TutorSession) => void;
 }
 
 export function TutorView(props: Props) {
@@ -38,7 +37,7 @@ interface Failure {
 }
 
 /** The conversation's state: what's saved, what's typed, and the request that's running or failed. */
-function useTutor({ session: initial, onChange }: Props) {
+function useTutor(initial: TutorSession) {
   const { settings } = useApp();
   const id = initial.id;
   const [session, setSession] = useState(initial);
@@ -69,7 +68,6 @@ function useTutor({ session: initial, onChange }: Props) {
       if (!mounted.current) return;
       if (turn.action.type === "answer") setDraft("");
       setSession(after);
-      onChange?.(after);
       void saveDraft(id, { text: textRef.current });
     } catch (e) {
       if (!mounted.current) return;
@@ -117,7 +115,7 @@ function useTutor({ session: initial, onChange }: Props) {
 }
 
 function Tutor(props: Props) {
-  const { session: s, text, type, working, failure, send } = useTutor(props);
+  const { session: s, text, type, working, failure, send } = useTutor(props.session);
   const [mapOpen, setMapOpen] = useState(s.phase === "mastered");
   const root = useRef<HTMLDivElement>(null);
   const phase = useRef(s.phase);
@@ -147,7 +145,7 @@ function Tutor(props: Props) {
   const pickFocus = s.phase === "learning" && !working ? (subskillId: string) => send({ type: "focus", subskillId }) : undefined;
 
   return (
-    <div class="tutor page gap" ref={root}>
+    <div class="page gap" ref={root}>
       <div>
         <MadeFrom title={s.topic} courseName={s.courseName} sources={s.sourceTitles} />
         {s.unusableSources.length > 0 && <p class="muted small">Nothing usable in: {s.unusableSources.join(", ")}</p>}
@@ -180,7 +178,7 @@ function Entry({ entry: e }: { entry: TranscriptEntry }) {
   switch (e.role) {
     case "tutor":
       return (
-        <div class="said tutor-said">
+        <div class="said">
           <span class="visually-hidden">Tutor: </span>
           {e.text && <Markdown text={e.text} />}
           {e.question && (

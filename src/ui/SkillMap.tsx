@@ -1,12 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
-import { LEVEL_NAMES, overallProgress, type Phase, type Subskill, type TutorSession } from "../lib/tutor";
+import { LEVEL_NAMES, overallProgress, PHASE_LABELS, type Phase, type Subskill, type TutorSession } from "../lib/tutor";
 
-const PHASES: { id: Phase; label: string }[] = [
-  { id: "diagnostic", label: "Finding your level" },
-  { id: "learning", label: "Learning" },
-  { id: "final", label: "Final assessment" },
-  { id: "mastered", label: "Mastered" },
-];
+const PHASES = Object.keys(PHASE_LABELS) as Phase[];
 
 interface Props {
   session: TutorSession;
@@ -102,12 +97,12 @@ function nowText(s: TutorSession) {
 }
 
 function PhaseSteps({ phase }: { phase: Phase }) {
-  const at = PHASES.findIndex((p) => p.id === phase);
+  const at = PHASES.indexOf(phase);
   return (
     <ol class="phases small">
       {PHASES.map((p, i) => (
-        <li key={p.id} class={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>
-          {p.label}
+        <li key={p} class={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>
+          {PHASE_LABELS[p]}
           {i < at && <span class="visually-hidden"> (done)</span>}
         </li>
       ))}
@@ -148,7 +143,7 @@ function SkillRow({ session: s, sub, onPickFocus }: { session: TutorSession; sub
         )}
       </div>
       {misses > 0 && (
-        <p class="small muted skill-misses">
+        <p class="small muted">
           Missed {misses} quiz question{misses === 1 ? "" : "s"} on this
         </p>
       )}

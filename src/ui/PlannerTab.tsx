@@ -19,7 +19,8 @@ interface CourseRow {
   error?: string;
 }
 
-function defaultWeek(now = new Date()): Date {
+function defaultWeek(): Date {
+  const now = new Date();
   const mon = startOfWeek(now);
   // From Friday on, plan the coming week.
   return now.getDay() === 0 || now.getDay() >= 5 ? addDays(mon, 7) : mon;
@@ -27,7 +28,7 @@ function defaultWeek(now = new Date()): Date {
 
 export function PlannerTab() {
   const { d2l, settings, courses, goTo } = useApp();
-  const [weekStart, setWeekStart] = useState<Date>(() => defaultWeek());
+  const [weekStart, setWeekStart] = useState<Date>(defaultWeek);
   const [rows, setRows] = useState<CourseRow[]>([]);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -92,8 +93,6 @@ export function PlannerTab() {
             d = {
               courseId: r.course.id,
               topicId: r.syllabusTopicId,
-              topicTitle: topic?.title ?? "Syllabus",
-              createdAt: new Date().toISOString(),
               digest,
             };
             await saveDigest(d);
@@ -116,7 +115,6 @@ export function PlannerTab() {
       const weekEnd = addDays(weekStart, 7);
 
       const input: PlanInput = {
-        weekStart,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         days: Array.from({ length: 7 }, (_, i) => dayLabel(addDays(weekStart, i))),
         prefs: settings.planner,
@@ -141,8 +139,6 @@ export function PlannerTab() {
       const weekPlan = await generateWeekPlan(settings, input, ac.signal);
       const rec: SavedPlan = {
         id: ymd(weekStart),
-        createdAt: new Date().toISOString(),
-        courseNames: included.map((r) => r.course.name),
         plan: weekPlan,
       };
       await savePlan(rec);
@@ -312,7 +308,7 @@ function CourseChoice({ row: r, disabled, update }: { row: CourseRow; disabled: 
               ))}
             </select>
           )}
-          {r.error && <span class="small error-text">{r.error}</span>}
+          {r.error && <span class="small error">{r.error}</span>}
         </div>
       )}
     </div>

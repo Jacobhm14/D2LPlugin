@@ -1,18 +1,23 @@
 // Pulls readable text out of PDFs with pdf.js, page by page, inside this browser.
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { OutlineEntry } from "./chapters";
 // Extension pages only run scripts shipped with the extension, so the worker is bundled as a file.
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
-export interface PdfText {
+interface PdfText {
   /** Title from the PDF's metadata; often missing or junk. */
   title: string | null;
   pages: string[];
   /** Page numbers as printed, from the PDF's own labels; null when it has none. */
   labels: (string | null)[] | null;
+  /** The PDF's bookmarks; empty when it has none or they weren't asked for. */
+  outline: OutlineEntry[];
 }
 
-export interface PdfOptions {
+interface PdfOptions {
+  /** Read the bookmarks too. */
+  outline?: boolean;
   onProgress?: (page: number, total: number) => void;
   signal?: AbortSignal;
 }
@@ -21,7 +26,7 @@ export interface PdfOptions {
 const CLEANUP_EVERY = 100;
 
 /** Reads every page's text. `data` is handed to the pdf.js worker and is empty afterwards. */
-export async function extractPdf(data: Uint8Array, { onProgress, signal }: PdfOptions = {}): Promise<PdfText> {
+export async function extractPdf(data: Uint8Array, { outline, onProgress, signal }: PdfOptions = {}): Promise<PdfText> {
   // Loaded on demand (it's over 1 MB), and the legacy build because it covers older Chrome versions.
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   throwIfCancelled(signal);
@@ -54,6 +59,7 @@ export async function extractPdf(data: Uint8Array, { onProgress, signal }: PdfOp
       title: typeof title === "string" ? title : null,
       pages: pages.map((p) => joinHyphens(p, words)),
       labels: usableLabels(labels, doc.numPages),
+      outline: outline ? await readOutline(doc) : [],
     };
   } catch (e) {
     throwIfCancelled(signal);
@@ -66,6 +72,28 @@ export async function extractPdf(data: Uint8Array, { onProgress, signal }: PdfOp
 
 function throwIfCancelled(signal?: AbortSignal) {
   if (signal?.aborted) throw new Error("Cancelled.");
+}
+
+type Bookmark = Awaited<ReturnType<PDFDocumentProxy["getOutline"]>>[number];
+
+/** Bookmarks that lead to a page, down to the third level: chapters aren't nested deeper. */
+async function readOutline(doc: PDFDocumentProxy): Promise<OutlineEntry[]> {
+  const entries: OutlineEntry[] = [];
+  const walk = async (items: Bookmark[], depth: number) => {
+    for (const item of items) {
+      const page = await bookmarkPage(doc, item.dest).catch(() => null);
+      if (page !== null) entries.push({ title: item.title.replace(/\s+/g, " ").trim(), depth, page });
+      if (depth < 2) await walk(item.items ?? [], depth + 1);
+    }
+  };
+  await walk((await doc.getOutline().catch(() => null)) ?? [], 0);
+  return entries;
+}
+
+async function bookmarkPage(doc: PDFDocumentProxy, dest: Bookmark["dest"]): Promise<number | null> {
+  const target: unknown = (typeof dest === "string" ? await doc.getDestination(dest) : dest)?.[0];
+  if (typeof target === "number") return target;
+  return target ? doc.getPageIndex(target as Parameters<PDFDocumentProxy["getPageIndex"]>[0]) : null;
 }
 
 async function readPage(doc: PDFDocumentProxy, n: number): Promise<string> {
@@ -84,7 +112,7 @@ async function readPage(doc: PDFDocumentProxy, n: number): Promise<string> {
   return itemsToText(items as TextPiece[]);
 }
 
-export interface TextPiece {
+interface TextPiece {
   str?: string;
   hasEOL?: boolean;
   height?: number;

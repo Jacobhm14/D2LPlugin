@@ -4,7 +4,7 @@ import { cleanTitle, isPlayerUrl } from "../lib/open-page";
 import { useApp } from "./hooks";
 import { Icon } from "./parts";
 
-export type PageKind = "video" | "slides" | "page";
+type PageKind = "video" | "slides" | "page";
 
 /** What kind of file a D2L topic is, from its address. */
 export function topicFileKind(t: Topic): string {

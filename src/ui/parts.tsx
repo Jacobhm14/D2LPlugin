@@ -49,13 +49,13 @@ export function Segmented<T extends string>(props: {
 }
 
 /** Optional settings, folded away. The summary says what they're set to, so it rarely has to be opened. */
-export function Disclosure({ title, summary, children }: { title: string; summary?: string; children: ComponentChildren }) {
+export function Disclosure({ title, summary, children }: { title: string; summary: string; children: ComponentChildren }) {
   return (
     <details class="disclosure">
       <summary>
         <Icon name="chevron" />
         <span class="disclosure-title">{title}</span>
-        {summary && <span class="disclosure-summary">{summary}</span>}
+        <span class="disclosure-summary">{summary}</span>
       </summary>
       <div class="disclosure-body">{children}</div>
     </details>
@@ -63,18 +63,16 @@ export function Disclosure({ title, summary, children }: { title: string; summar
 }
 
 /** What Claude is doing now, and a way to stop it. */
-export function Working({ status, onCancel }: { status: string; onCancel?: () => void }) {
+export function Working({ status, onCancel }: { status: string; onCancel: () => void }) {
   return (
     <div class="row working">
       <span class="spinner" aria-hidden="true" />
       <span class="grow" role="status">
         {status}
       </span>
-      {onCancel && (
-        <button type="button" class="secondary" onClick={onCancel}>
-          Cancel
-        </button>
-      )}
+      <button type="button" class="secondary" onClick={onCancel}>
+        Cancel
+      </button>
     </div>
   );
 }
@@ -108,7 +106,7 @@ export function ActionBar(props: {
   );
 }
 
-export function ConfirmDelete(props: { question: string; disabled?: boolean; onDelete: () => void; onKeep: () => void }) {
+export function ConfirmDelete(props: { question: string; onDelete: () => void; onKeep: () => void }) {
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => keep.current?.focus(), []);
   return (
@@ -124,7 +122,7 @@ export function ConfirmDelete(props: { question: string; disabled?: boolean; onD
       <button ref={keep} class="secondary" onClick={props.onKeep}>
         Keep
       </button>
-      <button class="danger" disabled={props.disabled} onClick={props.onDelete}>
+      <button class="danger" onClick={props.onDelete}>
         Delete
       </button>
     </div>

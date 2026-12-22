@@ -24,7 +24,7 @@ const plan: WeekPlan = {
 
 describe("ics", () => {
   it("escapes special characters", () => {
-    expect(escapeText("a,b;c\\d\ne")).toBe("a\\,b\;c\\\\d\\ne");
+    expect(escapeText("a,b;c\\d\ne")).toBe("a\\,b\\;c\\\\d\\ne");
   });
 
   it("folds long lines to 75 octets", () => {
@@ -36,7 +36,7 @@ describe("ics", () => {
   });
 
   it("builds a calendar with blocks, deadlines and alarms", () => {
-    const ics = planToIcs(plan, { includeDeadlines: true, reminderMinutes: 10, now: new Date(Date.UTC(2026, 11, 12)), uidSeed: "t" });
+    const ics = planToIcs(plan, { includeDeadlines: true, reminderMinutes: 10, uidSeed: "t" });
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(3);
@@ -44,13 +44,13 @@ describe("ics", () => {
     const stamp = start.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     expect(ics).toContain(`DTSTART:${stamp}`);
     expect(ics).toContain("TRIGGER:-PT10M");
-    expect(ics).toContain("SUMMARY:BIOL 1107: Read Ch. 4\; outline\\, then quiz yourself");
+    expect(ics).toContain("SUMMARY:BIOL 1107: Read Ch. 4\\; outline\\, then quiz yourself");
     expect(ics).toContain("DTSTART;VALUE=DATE:20261218");
     expect(ics).toContain("DTEND;VALUE=DATE:20261219");
   });
 
   it("can leave deadlines and reminders out", () => {
-    const ics = planToIcs(plan, { includeDeadlines: false, reminderMinutes: 0 });
+    const ics = planToIcs(plan, { includeDeadlines: false, reminderMinutes: 0, uidSeed: "t" });
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
     expect(ics).not.toContain("VALARM");
   });

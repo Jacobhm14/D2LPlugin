@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { detectKind, htmlToText, pptxToText } from "../src/lib/extract";
+import { detectKind, pptxToText } from "../src/lib/extract";
 
 describe("extract", () => {
   it("detects file kinds from content type or name", () => {
@@ -10,14 +10,6 @@ describe("extract", () => {
     expect(detectKind("text/html; charset=utf-8", null, null)).toBe("html");
     expect(detectKind("image/jpeg", null, null)).toBe("image");
     expect(detectKind("application/zip", "a.zip", null)).toBe("unknown");
-  });
-
-  it("strips HTML to readable text", () => {
-    const t = htmlToText("<html><style>p{}</style><body><h1>Title</h1><p>One &amp; two</p><script>x()</script><ul><li>a</li><li>b</li></ul></body></html>");
-    expect(t).toContain("Title");
-    expect(t).toContain("One & two");
-    expect(t).not.toContain("x()");
-    expect(t).not.toContain("p{}");
   });
 
   it("pulls slide text and speaker notes from pptx in slide order", async () => {

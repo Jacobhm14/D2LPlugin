@@ -2,7 +2,7 @@
 
 A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set up for Kennesaw State, `kennesaw.view.usg.edu`). It uses Claude to:
 
-- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. You set the difficulty and can regenerate the questions at any time. Add your textbook PDFs and Claude checks the material against them, with page references.
+- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. You set the difficulty and can regenerate the questions at any time. Add your textbook PDFs once, and every study set and tutoring session in that course draws on the matching chapters, with page references.
 - **Review:** retry the quiz questions you missed, or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic and uses those missed questions to judge it.
 - **Plan:** read each course's syllabus plus D2L due dates and calendar events, then build a weekly study plan around your hours and commitments. Export it as an `.ics` file for Outlook.
 
@@ -34,7 +34,6 @@ After pulling changes, run `npm run build` again and click the reload icon on th
   - **The page you're on:** whatever is open in your browser shows above the course list. Click **Use these slides**, **Use this page** or **Use this video** to select it without finding it in the list. It works for D2L content topics, and for web pages and PDFs outside D2L (Chrome asks before the extension reads a new site). D2L quizzes and assignments are never offered.
   - **Lecture videos:** open the video in D2L or MediaSpace and click **Use this video**. Claude can't watch video, so it works from the captions, and the summary gives the time where each topic starts. KSU MediaSpace captions uploads automatically. If a video has no captions, use **Add a file** with a transcript or caption file (.vtt or .srt).
   - **Add a file:** use slides, notes or a transcript saved on your computer.
-  - **Textbooks:** open **Textbooks** and click **Add textbook PDF** to add books to a course. The PDF's text is stored in this browser, and only the pages that match your selected files are sent to Claude (up to about 30,000 tokens per study set or tutoring session). The PDF needs selectable text; scans have to go through OCR first. If a PDF has no printed page numbers, citations say "PDF p. N".
   - **Difficulty:** set the base difficulty of quiz and written questions (easy, medium, hard or mixed). Your last choice is remembered.
   - **Picking up where you left off:** a quiz keeps your place and your score, and written questions keep your answers and grades, even if you close the panel.
   - **Replace these questions:** in a set's Quiz or Written view, get new questions in place of the old ones, with a new difficulty or number if you like. This rereads the original course files, so they need to still be in the course. Pages, videos and files you added are kept with the set.
@@ -44,7 +43,11 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
-- **Settings:** model choice (Opus 5.6 by default; Sonnet 5.6 and Haiku 5.5 are cheaper, and Opus 5.5 and Sonnet 5.5 are still available), planner hours and commitments, light or dark theme, and a usage counter. Changes save as you make them.
+- **Settings → Memory:** your textbooks. Choose a course and click **Add textbook PDF**. From then on, study sets, new questions and tutoring sessions in that course use it without being asked:
+  - **Which chapter:** the one named in a file's title, on its first slides or in its module ("Ch. 8", "Chapters 3-5"), or in your **Focus** or **Topic**. If none is named, or its content doesn't match what the file covers (say, because the course follows another edition), Claude gets the chapters whose text matches best.
+  - **What's sent:** the best-matching pages first, then the rest of a named chapter, or the pages around the matches otherwise, up to about 30,000 tokens per study set or session. The rest of the book stays in this browser. A set's "From" line shows the chapters used.
+  - **Which PDFs work:** ones with selectable text; scans have to go through OCR first. Chapters come from the PDF's bookmarks or its "Chapter N" headings. A book without either is matched page by page. A PDF of a single chapter works too, best with a name like "ch08.pdf". If a PDF has no printed page numbers, citations say "PDF p. N".
+- **Settings → General:** model choice (Opus 5.6 by default; Sonnet 5.6 and Haiku 5.5 are cheaper, and Opus 5.5 and Sonnet 5.5 are still available), planner hours and commitments, light or dark theme, and a usage counter. Changes save as you make them.
 
 ## Supported files
 
@@ -79,7 +82,7 @@ Code layout:
 | `src/lib/regenerate.ts` | Replaces a set's quiz or written questions |
 | `src/lib/progress.ts` | Remembers where you are in each quiz and your written answers |
 | `src/lib/tutor.ts` | The Socratic tutor: prompts, and the rules that decide levels and phases |
-| `src/lib/textbooks.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), page search and PDF text extraction |
+| `src/lib/textbooks.ts`, `src/lib/chapters.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), finding the matching chapters and pages, and PDF text extraction |
 | `src/lib/ics.ts` | Outlook/iCalendar export |
 | `src/ui/*` | Side panel UI (Preact) |
 | `src/ui/parts.tsx`, `src/sidepanel/styles.css` | The shared buttons, lists, bars and colors every tab is built from |

@@ -1,6 +1,8 @@
 // Textbooks the student uploads. Each PDF is read once and only its text is kept (in IndexedDB, on this
-// device); when a study set is made, the pages that match the lecture material are picked out and sent along.
+// device). When a study set or tutoring session is made, the chapters that go with the course material are
+// found, and the pages that fit best are sent along.
 
+import { chapterHeading, findChapters, mentionedChapters, type Chapter } from "./chapters";
 import type { ExtractedSource } from "./extract";
 import { extractPdf } from "./pdf";
 
@@ -8,9 +10,13 @@ export interface TextbookInfo {
   /** Course plus a hash of the file, so the same file can't be stored twice for a course. */
   id: string;
   courseId: number;
+  /** For when the course is no longer in the student's list. Missing on books added in older versions. */
+  courseName?: string;
   title: string;
   fileName: string;
   pageCount: number;
+  /** Missing on books added in older versions. */
+  chapterCount?: number;
   addedAt: string;
 }
 
@@ -18,6 +24,8 @@ interface StoredText {
   id: string;
   pages: string[];
   labels: (string | null)[] | null;
+  /** Missing on books added in older versions. */
+  chapters?: Chapter[];
 }
 
 /** What retrieval needs to know about a book. */
@@ -25,6 +33,7 @@ export interface Book {
   title: string;
   pages: string[];
   labels: (string | null)[] | null;
+  chapters: Chapter[];
 }
 
 // ---------------- Storage ----------------
@@ -65,7 +74,8 @@ async function transact<T>(mode: IDBTransactionMode, run: (tx: IDBTransaction) =
   }
 }
 
-export async function listTextbooks(courseId: number): Promise<TextbookInfo[]> {
+/** One course's textbooks, or all of them, oldest first. */
+export async function listTextbooks(courseId?: number): Promise<TextbookInfo[]> {
   const books = await transact<TextbookInfo[]>("readonly", (tx) =>
     tx.objectStore(BOOKS).index("courseId").getAll(courseId),
   );
@@ -88,7 +98,7 @@ const getText = (id: string) => transact<StoredText | undefined>("readonly", (tx
  * book. Nothing is stored until every page has been read, so cancelling or failing leaves no trace.
  */
 export async function addTextbook(
-  courseId: number,
+  course: { id: number; name: string },
   file: File,
   onProgress?: (page: number, total: number) => void,
   signal?: AbortSignal,
@@ -96,29 +106,32 @@ export async function addTextbook(
   try {
     if (!(await looksLikePdf(file))) throw new Error(`"${file.name}" isn't a PDF. Save or export the book as a PDF, then add that file.`);
     const data = await file.arrayBuffer();
-    const id = `${courseId}:${await sha256(data)}`;
+    const id = `${course.id}:${await sha256(data)}`;
     const existing = await getInfo(id);
     if (existing) return existing;
 
-    const { title, pages, labels } = await extractPdf(new Uint8Array(data), { onProgress, signal });
+    const { title, pages, labels, outline } = await extractPdf(new Uint8Array(data), { outline: true, onProgress, signal });
     if (!hasReadableText(pages)) {
       throw new Error(
         `The pages of "${file.name}" are images, so there's no text to read. Add a version with text you can select, such as the publisher's e-book PDF or a copy run through text recognition (OCR).`,
       );
     }
-    const taken = (await listTextbooks(courseId)).map((b) => b.title);
+    const chapters = findChapters(pages, outline, [title ?? "", file.name]);
+    const taken = (await listTextbooks(course.id)).map((b) => b.title);
     const info: TextbookInfo = {
       id,
-      courseId,
+      courseId: course.id,
+      courseName: course.name,
       title: bookTitle(title, file.name, taken),
       fileName: file.name,
       pageCount: pages.length,
+      chapterCount: chapters.length,
       addedAt: new Date().toISOString(),
     };
     if (signal?.aborted) throw new Error("Cancelled.");
     await transact("readwrite", (tx) => {
       tx.objectStore(BOOKS).put(info);
-      return tx.objectStore(TEXT).put({ id, pages, labels } satisfies StoredText);
+      return tx.objectStore(TEXT).put({ id, pages, labels, chapters } satisfies StoredText);
     });
     return info;
   } catch (e) {
@@ -177,31 +190,63 @@ export function bookTitle(meta: string | null, fileName: string, taken: string[]
 
 // ---------------- Finding the pages that match ----------------
 
-/** Pages from these books that best match the material, as one labelled text source; null if nothing relevant. */
-export async function findPassages(
-  bookIds: string[],
-  sources: ExtractedSource[],
-  focus: string,
-): Promise<ExtractedSource | null> {
-  if (!bookIds.length) return null;
-  const chunks = (await Promise.all(sources.map(lectureChunks))).flat();
-  const books: Book[] = [];
-  for (const id of bookIds) {
-    const [info, text] = await Promise.all([getInfo(id), getText(id)]);
-    if (info && text) books.push({ title: info.title, pages: text.pages, labels: text.labels });
+/** Something the student selected, with the D2L modules it's in, from the root down. */
+export interface CourseItem {
+  source: ExtractedSource;
+  path: string[];
+}
+
+/** The pages of a course's textbooks that go with the material, as one labelled text source; null if none do. */
+export async function findPassages(books: TextbookInfo[], items: CourseItem[], focus: string): Promise<ExtractedSource | null> {
+  const materials = await Promise.all(
+    items.map(async ({ source, path }): Promise<Material> => {
+      const chunks = await lectureChunks(source);
+      return { chunks, chapters: namedChapters(source.title, chunks, path) };
+    }),
+  );
+  const stored: Book[] = [];
+  for (const { id, title, fileName } of books) {
+    const text = await getText(id);
+    if (!text) continue;
+    const { pages, labels, chapters = findChapters(pages, [], [title, fileName]) } = text;
+    stored.push({ title, pages, labels, chapters });
   }
-  const text = passageText(books, await pickPages(books, chunks, focus));
-  if (!text) return null;
-  const title = text.titles.join("; ");
+  const { pages, chapters } = await pickPages(stored, materials, focus);
+  if (!pages.length) return null;
+  const used = [...stored.entries()].filter(([b]) => pages.some((p) => p.book === b));
+  const body = pages.map((p) => `${pageHeading(stored[p.book], p.page)}\n${stored[p.book].pages[p.page]}`).join("\n\n");
+  const title = used.map(([, book]) => book.title).join("; ");
   return {
-    title,
+    title: used.map(([b, book]) => `${book.title}${chapterLabel(chapters[b])}`).join("; "),
     kind: "text",
-    approxChars: text.body.length,
-    blocks: [{ type: "document", source: { type: "text", media_type: "text/plain", data: text.body }, title }],
+    approxChars: body.length,
+    blocks: [{ type: "document", source: { type: "text", media_type: "text/plain", data: body }, title }],
   };
 }
 
-export interface PickedPage {
+/** " (ch. 8, 9)", or the names of chapters without numbers. */
+export function chapterLabel(chapters: Chapter[]): string {
+  if (!chapters.length) return "";
+  const numbers = chapters.filter((c) => c.number !== null).map((c) => c.number);
+  const names = chapters.filter((c) => c.number === null).map((c) => c.title);
+  return ` (${[...(numbers.length ? [`ch. ${numbers.join(", ")}`] : []), ...names].join("; ")})`;
+}
+
+/** How much of a file counts as its opening, where a slide deck says which chapter it's about. */
+const OPENING_CHARS = 1500;
+
+/** The chapters a course item says it's about: in its title, else its first lines, else the module closest to it. */
+export function namedChapters(title: string, chunks: string[], path: string[]): number[] {
+  const opening = chunks.join("\n").slice(0, OPENING_CHARS).split("\n").flatMap((line) => {
+    const heading = chapterHeading(line);
+    if (heading !== null) return [heading];
+    return /\bread(ings?)?\b/i.test(line) ? mentionedChapters(line) : [];
+  });
+  const places = [mentionedChapters(title), opening, ...path.map(mentionedChapters).reverse()];
+  return [...new Set(places.find((chapters) => chapters.length))];
+}
+
+interface PickedPage {
   book: number;
   /** Zero-based. */
   page: number;
@@ -210,14 +255,6 @@ export interface PickedPage {
 export function pageHeading(book: Book, page: number): string {
   const label = book.labels?.[page];
   return `[${book.title}, ${label ? `p. ${label}` : `PDF p. ${page + 1}`}]`;
-}
-
-function passageText(books: Book[], picked: PickedPage[]): { titles: string[]; body: string } | null {
-  if (!picked.length) return null;
-  return {
-    titles: books.filter((_, b) => picked.some((p) => p.book === b)).map((b) => b.title),
-    body: picked.map((p) => `${pageHeading(books[p.book], p.page)}\n${books[p.book].pages[p.page]}`).join("\n\n"),
-  };
 }
 
 /** Lecture material as slide- or section-sized pieces, each looked up on its own so every subtopic gets pages. */
@@ -288,17 +325,49 @@ const MIN_CHUNK_SHARE = 0.2;
 const MIN_SHARE_OF_BEST = 0.6;
 const FOCUS_WEIGHT = 2;
 
+/** A chapter goes with a file if at least this share of the file's pieces have their best page in it. */
+const MIN_CHAPTER_SHARE = 0.25;
+/** In a chapter nobody named, pages this close to a matching one come along. */
+const NEARBY = 2;
+
+/** One thing to study: its text in pieces, and the chapters it names. */
+export interface Material {
+  chunks: string[];
+  chapters: number[];
+}
+
+interface Picked {
+  /** In book order. */
+  pages: PickedPage[];
+  /** For each book, the chapters its pages were taken from. */
+  chapters: Chapter[][];
+}
+
 /**
- * The best pages for each piece of lecture material, in book order. Every piece gets its best page before
- * any gets a second one, so one well-covered subtopic can't use up the whole budget.
+ * The pages to send along. First the best ones for each piece of the material, looked for in the chapters it
+ * goes with; every piece gets its best page before any gets a second one, so one well-covered subtopic can't use
+ * up the whole budget. What's left of the budget goes to the rest of those chapters.
  */
-export async function pickPages(books: Book[], chunks: string[], focus: string, maxChars = MAX_CHARS): Promise<PickedPage[]> {
-  const query = buildQuery(chunks, focus);
+export async function pickPages(books: Book[], materials: Material[], focus: string, maxChars = MAX_CHARS): Promise<Picked> {
+  const query = buildQuery(materials, focus);
+  const focusChapters = mentionedChapters(focus);
   const ranked: Match[][] = query.chunks.map(() => []);
+  const chosen: ChosenChapters[] = [];
   for (const [b, book] of books.entries()) {
     await new Promise((r) => setTimeout(r)); // A long book takes a few hundred ms; let the panel redraw in between.
     const matches = matchBook(book, b, query);
-    if (coversLecture(matches.slice(query.focusCount))) matches.forEach((m, i) => ranked[i].push(...m));
+    const fits = coversLecture(matches.filter((_, i) => query.chunks[i].item !== null));
+    // Chapters the student asked for need no proof, unless another book could be the one they mean.
+    const asked = fits || books.length === 1 ? book.chapters.filter((c) => c.number !== null && focusChapters.includes(c.number)) : [];
+    const chapters = asked.length ? { named: asked, inferred: [] } : chooseChapters(book, materials, matches, query, fits);
+    chosen.push(chapters);
+    const all = [...chapters.named, ...chapters.inferred];
+    if (!fits && !all.length) continue;
+    matches.forEach((found, i) => {
+      const inside = found.filter((m) => all.some((c) => holds(c, m.page)));
+      // Outside those chapters a page has to be a clear match, and the piece must have nothing in them.
+      ranked[i].push(...(!all.length ? found : inside.length ? inside : found.filter((m) => m.score >= MIN_BOOK_RELEVANCE)));
+    });
   }
   for (const r of ranked) r.sort((x, y) => y.score - x.score);
 
@@ -320,7 +389,65 @@ export async function pickPages(books: Book[], chunks: string[], focus: string, 
     for (const m of round) take(m.book, m.page);
     for (const m of round) for (const n of continuations(books[m.book], m.page)) take(m.book, n);
   }
-  return [...picked.values()].sort((x, y) => x.book - y.book || x.page - y.page);
+  for (const p of restOfChapters(books, chosen, [...picked.values()])) take(p.book, p.page);
+
+  const pages = [...picked.values()].sort((x, y) => x.book - y.book || x.page - y.page);
+  const usedFrom = (b: number, c: Chapter) => pages.some((p) => p.book === b && holds(c, p.page));
+  return {
+    pages,
+    chapters: books.map((book, b) =>
+      book.chapters.filter((c) => (chosen[b].named.includes(c) || chosen[b].inferred.includes(c)) && usedFrom(b, c)),
+    ),
+  };
+}
+
+interface ChosenChapters {
+  /** Named by the course or the student. */
+  named: Chapter[];
+  /** Where the material turned out to match. */
+  inferred: Chapter[];
+}
+
+const holds = (c: Chapter, page: number) => page >= c.start && page < c.end;
+
+function chooseChapters(book: Book, materials: Material[], matches: Match[][], query: Query, fits: boolean): ChosenChapters {
+  const named = new Set<Chapter>();
+  const inferred = new Set<Chapter>();
+  for (const [item, material] of materials.entries()) {
+    const own = matches.filter((_, i) => query.chunks[i].item === item);
+    const best = own.flatMap((found) => (found.length ? [found.reduce((x, y) => (y.score > x.score ? y : x)).page] : []));
+    const votes = (c: Chapter) => best.filter((page) => holds(c, page)).length;
+    const enough = best.length * MIN_CHAPTER_SHARE;
+
+    let right = book.chapters.filter((c) => c.number !== null && material.chapters.includes(c.number));
+    // The course may follow another book or edition, so what a chapter says has to match what's taught.
+    // Files without text, such as photos, only have the name to go by.
+    if (own.length) {
+      const total = right.reduce((n, c) => n + votes(c), 0);
+      right = fits && total && total >= enough ? right.filter(votes) : [];
+    }
+    if (right.length) right.forEach((c) => named.add(c));
+    else if (fits) book.chapters.filter((c) => votes(c) && votes(c) >= enough).forEach((c) => inferred.add(c));
+  }
+  return { named: [...named], inferred: [...inferred].filter((c) => !named.has(c)) };
+}
+
+/** Pages of the chosen chapters that weren't picked, closest to a picked one first. */
+function restOfChapters(books: Book[], chosen: ChosenChapters[], picked: PickedPage[]): PickedPage[] {
+  const rest: (PickedPage & { distance: number })[] = [];
+  chosen.forEach(({ named, inferred }, book) => {
+    const { pages } = books[book];
+    for (const c of [...named, ...inferred]) {
+      const near = picked.filter((p) => p.book === book && holds(c, p.page)).map((p) => p.page);
+      for (let page = c.start; page < c.end; page++) {
+        const distance = near.length ? Math.min(...near.map((n) => Math.abs(n - page))) : page - c.start;
+        if (!distance && near.length) continue;
+        if (!named.includes(c) && distance > NEARBY) continue;
+        if (!isJunkPage(pages[page], page, pages.length)) rest.push({ book, page, distance });
+      }
+    }
+  });
+  return rest.sort((x, y) => x.distance - y.distance || x.book - y.book || x.page - y.page);
 }
 
 function coversLecture(matches: Match[][]): boolean {
@@ -356,12 +483,16 @@ interface Match {
 interface Query {
   /** Stem to term number, shared by every chunk. */
   terms: Map<string, number>;
-  /** Pieces of the student's focus first, then the lecture. */
-  chunks: { term: number; weight: number }[][];
-  focusCount: number;
+  chunks: QueryChunk[];
 }
 
-function buildQuery(chunks: string[], focus: string): Query {
+interface QueryChunk {
+  /** Index of the material it's from, or null for a piece of the student's focus. */
+  item: number | null;
+  words: { term: number; weight: number }[];
+}
+
+function buildQuery(materials: Material[], focus: string): Query {
   const terms = new Map<string, number>();
   const termOf = (stemmed: string) => {
     const id = terms.get(stemmed) ?? terms.size;
@@ -370,27 +501,29 @@ function buildQuery(chunks: string[], focus: string): Query {
   };
   const focusParts = focus.split(/[,;\n]/).map(countStems).filter((c) => c.size);
   const focusStems = new Set(focusParts.flatMap((c) => [...c.keys()]));
-  const stems = chunks.map(countStems);
-  // Slides like "Questions?" have nothing to look up, but a lone title may be all there is.
-  const telling = stems.filter((c) => c.size >= 3);
-  const lecture = telling.length ? telling : stems.filter((c) => c.size);
+  const lecture = materials.flatMap(({ chunks }, item) => {
+    const stems = chunks.map(countStems);
+    // Slides like "Questions?" have nothing to look up, but a lone title may be all there is.
+    const telling = stems.filter((c) => c.size >= 3);
+    return (telling.length ? telling : stems.filter((c) => c.size)).map((c) => ({ item, c }));
+  });
 
   // Words on most slides are course names and footers; they say little about any one slide.
   const spread = new Map<string, number>();
-  for (const c of lecture) for (const s of c.keys()) spread.set(s, (spread.get(s) ?? 0) + 1);
+  for (const { c } of lecture) for (const s of c.keys()) spread.set(s, (spread.get(s) ?? 0) + 1);
   const common = (s: string) => lecture.length >= 5 && spread.get(s)! > lecture.length * 0.4;
 
   return {
     terms,
-    focusCount: focusParts.length,
     chunks: [
-      ...focusParts.map((c) => [...c.keys()].map((s) => ({ term: termOf(s), weight: FOCUS_WEIGHT }))),
-      ...lecture.map((c) =>
-        [...c].map(([s, n]) => ({
+      ...focusParts.map((c) => ({ item: null, words: [...c.keys()].map((s) => ({ term: termOf(s), weight: FOCUS_WEIGHT })) })),
+      ...lecture.map(({ item, c }) => ({
+        item,
+        words: [...c].map(([s, n]) => ({
           term: termOf(s),
           weight: (1 + Math.log(n)) * (common(s) ? 0.3 : 1) * (focusStems.has(s) ? FOCUS_WEIGHT : 1),
         })),
-      ),
+      })),
     ],
   };
 }
@@ -419,7 +552,7 @@ function matchBook(book: Book, bookIndex: number, query: Query): Match[][] {
   // Counting some imaginary pages keeps a chapter-sized PDF's own topic from looking like a common word.
   const rarity = postings.map((list) => Math.log(1 + (n + 200) / (list.length + 4)));
 
-  return query.chunks.map((chunk) => {
+  return query.chunks.map(({ words: chunk }) => {
     const scores = new Map<number, number>();
     const matched = new Map<number, number>();
     let total = 0;

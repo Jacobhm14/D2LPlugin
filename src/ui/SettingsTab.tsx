@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { MODEL_LABELS, testApiKey } from "../lib/claude";
 import { clearAllData, loadUsage, resetUsage, type ModelId, type Settings, type Theme, type Usage } from "../lib/storage";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, type SettingsPart } from "./hooks";
 import { NumField } from "./NumField";
 import { Segmented } from "./parts";
 import { PlanConnection } from "./PlanConnection";
+import { MemorySettings } from "./Textbooks";
 
 interface Message {
   ok: boolean;
@@ -20,31 +21,44 @@ function Result({ message }: { message: Message | null }) {
 }
 
 /** Everything saves as it's changed. Only the D2L address has a button, because Chrome may have to ask first. */
-export function SettingsTab({ visible }: { visible: boolean }) {
+export function SettingsTab(props: { visible: boolean; part: SettingsPart; onPart: (part: SettingsPart) => void }) {
   const { settings, updateSettings } = useApp();
+  const { visible, part, onPart } = props;
   return (
-    <div class="stack">
-      <div class="intro">
-        <h2>Settings</h2>
-        <p class="muted">Changes save as you make them.</p>
+    <div class="page gap">
+      <Segmented
+        label="Settings"
+        value={part}
+        onChange={onPart}
+        options={[
+          { id: "general", label: "General" },
+          { id: "memory", label: "Memory" },
+        ]}
+      />
+      {/* Both stay mounted, so nothing half-typed is lost when switching. */}
+      <div hidden={part !== "memory"}>
+        <MemorySettings />
       </div>
-      <ClaudeSection />
-      <PlannerSection />
-      <section class="section">
-        <h3>Appearance</h3>
-        <Segmented<Theme>
-          label="Theme"
-          value={settings.theme}
-          onChange={(theme) => void updateSettings({ theme })}
-          options={[
-            { id: "system", label: "Match device" },
-            { id: "light", label: "Light" },
-            { id: "dark", label: "Dark" },
-          ]}
-        />
-      </section>
-      <AddressSection />
-      <DataSection visible={visible} />
+      <div class="stack" hidden={part !== "general"}>
+        <p class="muted">Changes save as you make them.</p>
+        <ClaudeSection />
+        <PlannerSection />
+        <section class="section">
+          <h3>Appearance</h3>
+          <Segmented<Theme>
+            label="Theme"
+            value={settings.theme}
+            onChange={(theme) => void updateSettings({ theme })}
+            options={[
+              { id: "system", label: "Match device" },
+              { id: "light", label: "Light" },
+              { id: "dark", label: "Dark" },
+            ]}
+          />
+        </section>
+        <AddressSection />
+        <DataSection visible={visible} />
+      </div>
     </div>
   );
 }
@@ -286,7 +300,7 @@ function DataSection({ visible }: { visible: boolean }) {
                 await clearAllData();
                 setUsage(await loadUsage());
                 setConfirming(false);
-                setResult({ ok: true, text: "Study data deleted. To remove textbooks too, delete them where you choose material." });
+                setResult({ ok: true, text: "Study data deleted. To remove textbooks too, delete them under Memory." });
               }}
             >
               Delete study data

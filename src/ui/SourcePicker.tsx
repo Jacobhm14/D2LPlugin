@@ -6,19 +6,18 @@ import { cleanTitle, pageKey, readOpenPage } from "../lib/open-page";
 import { CourseSelect } from "./CourseSelect";
 import { errorMessage, useApp } from "./hooks";
 import { OpenPageCard, topicFileKind } from "./OpenPageCard";
-import { Disclosure, FileButton, Icon } from "./parts";
-import { TextbookPanel } from "./TextbookPanel";
+import { FileButton, Icon } from "./parts";
+import { TextbookNote } from "./Textbooks";
 
 const FILE_TYPES = ".pdf,.pptx,.docx,.txt,.md,.html,.vtt,.srt,.png,.jpg,.jpeg";
 
-/** The course, files, pages and textbooks chosen in one place. Study and the tutor each have their own. */
+/** The course, files and pages chosen in one place. Study and the tutor each have their own. */
 export function useSourcePicker() {
   const { d2l, settings, pageContext, openTab, courses } = useApp();
   const [course, setCourse] = useState<Course | null>(null);
   const [toc, setToc] = useState<ContentModule[] | null>(null);
   const [tocError, setTocError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [books, setBooks] = useState<string[]>([]);
   const [added, setAdded] = useState<AddedSource[]>([]);
   /** D2L topics whose page was checked for videos. */
   const [checkedTopics, setCheckedTopics] = useState<Set<number>>(new Set());
@@ -67,7 +66,7 @@ export function useSourcePicker() {
     setSelected(s);
   };
 
-  /** Sets everything but the textbooks from code, e.g. to what a missed question came from. */
+  /** Sets the course and files from code, e.g. to what a missed question came from. */
   const preset = (courseId: number, topicIds: number[], from: AddedSource[]) => {
     const c = courses?.find((x) => x.id === courseId);
     if (!c) return;
@@ -148,8 +147,6 @@ export function useSourcePicker() {
     selected,
     toggle,
     preset,
-    books,
-    setBooks,
     chosen,
     added,
     removeAdded: (a: AddedSource) => setAdded(added.filter((x) => x !== a)),
@@ -182,7 +179,7 @@ function OpenPagePicker({ picker, disabled }: { picker: Picker; disabled: boolea
   );
 }
 
-/** Everything there is to study from: the open page, course files, local files and textbooks. */
+/** Everything there is to study from: the open page, course files and local files. The course's textbooks come along by themselves. */
 export function SourcePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
   const { course, setCourse, toc, tocError, selected, toggle, addFiles, fileError } = picker;
   return (
@@ -209,7 +206,7 @@ export function SourcePicker({ picker, disabled }: { picker: Picker; disabled: b
           {fileError}
         </p>
       )}
-      <BookPicker picker={picker} disabled={disabled} />
+      {course && <TextbookNote course={course} />}
     </>
   );
 }
@@ -237,16 +234,6 @@ function AddedList({ picker, disabled }: { picker: Picker; disabled: boolean }) 
         </li>
       ))}
     </ul>
-  );
-}
-
-/** The chosen course's textbooks. The panel is there even while folded: it decides which books are used. */
-function BookPicker({ picker, disabled }: { picker: Picker; disabled?: boolean }) {
-  if (!picker.course) return null;
-  return (
-    <Disclosure title="Textbooks" summary={picker.books.length ? `${picker.books.length} in use` : "None in use"}>
-      <TextbookPanel courseId={picker.course.id} selected={picker.books} onChange={picker.setBooks} disabled={disabled} />
-    </Disclosure>
   );
 }
 

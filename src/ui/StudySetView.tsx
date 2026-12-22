@@ -62,7 +62,7 @@ function Summary({ set }: { set: StudySet }) {
   );
 }
 
-export function Flashcards({ cards }: { cards: StudySet["flashcards"] }) {
+function Flashcards({ cards }: { cards: StudySet["flashcards"] }) {
   const [queue, setQueue] = useState(() => cards.map((_, i) => i));
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState(0);

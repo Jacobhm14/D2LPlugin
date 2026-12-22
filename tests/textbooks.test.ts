@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
+import type { Chapter } from "../src/lib/chapters";
 import { countWords, itemsToText, joinHyphens, usableLabels } from "../src/lib/pdf";
 import {
   bookTitle,
+  chapterLabel,
   hasReadableText,
   isJunkPage,
+  namedChapters,
   pageHeading,
   pickPages,
   splitText,
   stem,
   type Book,
+  type Material,
 } from "../src/lib/textbooks";
 
 const FILLER =
@@ -19,9 +23,12 @@ const CALVIN = "In the Calvin cycle, rubisco fixes carbon dioxide to RuBP, and A
 
 function book(size: number, special: Record<number, string> = {}, title = "Biology"): Book {
   const pages = Array.from({ length: size }, (_, i) => special[i] ?? FILLER.repeat(8) + `Ledger entry ${i}.`);
-  return { title, pages, labels: null };
+  return { title, pages, labels: null, chapters: [] };
 }
-const pageNumbers = async (...args: Parameters<typeof pickPages>) => (await pickPages(...args)).map((p) => p.page);
+const material = (chunks: string[], ...chapters: number[]): Material => ({ chunks, chapters });
+const pick = async (books: Book[], chunks: string[], focus: string, maxChars?: number) =>
+  (await pickPages(books, [material(chunks)], focus, maxChars)).pages;
+const pageNumbers = async (...args: Parameters<typeof pick>) => (await pick(...args)).map((p) => p.page);
 
 describe("PDF text", () => {
   it("rejoins words split at line ends but keeps real hyphens", () => {
@@ -119,13 +126,13 @@ describe("finding passages", () => {
   });
 
   it("returns nothing from a book about something else", async () => {
-    expect(await pickPages([book(300)], [light, dark], "")).toEqual([]);
-    expect(await pickPages([book(300, { 5: "Water and light and carbon in trade. " + FILLER.repeat(8) })], [light, dark], "")).toEqual([]);
-    expect(await pickPages([book(300)], [light, dark], "trade records")).toEqual([]);
+    expect(await pick([book(300)], [light, dark], "")).toEqual([]);
+    expect(await pick([book(300, { 5: "Water and light and carbon in trade. " + FILLER.repeat(8) })], [light, dark], "")).toEqual([]);
+    expect(await pick([book(300)], [light, dark], "trade records")).toEqual([]);
   });
 
   it("only uses the book that fits", async () => {
-    const picked = await pickPages([book(200, {}, "History"), book(200, { 50: PLANTS.repeat(8) })], [light], "");
+    const picked = await pick([book(200, {}, "History"), book(200, { 50: PLANTS.repeat(8) })], [light], "");
     expect(picked).toEqual([{ book: 1, page: 50 }]);
   });
 
@@ -142,13 +149,84 @@ describe("finding passages", () => {
 
   it("works on a single chapter, where the topic is on every page", async () => {
     const pages = Array.from({ length: 12 }, (_, i) => (i === 7 ? CALVIN : `Photosynthesis feeds plants. ${FILLER}`).repeat(8));
-    expect(await pageNumbers([{ title: "Ch 8", pages, labels: null }], [`Photosynthesis\n${dark}`], "")).toEqual([7]);
+    expect(await pageNumbers([{ title: "Ch 8", pages, labels: null, chapters: [] }], [`Photosynthesis\n${dark}`], "")).toEqual([7]);
   });
 
   it("stays within the size limit", async () => {
     const special = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i + 50, PLANTS.repeat(40)]));
-    const picked = await pickPages([book(300, special)], Array(60).fill(light), "", 12_000);
+    const picked = await pick([book(300, special)], Array(60).fill(light), "", 12_000);
     expect(picked.length).toBeGreaterThan(0);
     expect(picked.length * PLANTS.length * 40).toBeLessThanOrEqual(12_000);
+  });
+});
+
+describe("chapters that go with the material", () => {
+  const light = "Light reactions\nChlorophyll in the thylakoid absorbs light\nPhotosystem II splits water\nElectron transport chain";
+  const dark = "Calvin cycle\nRubisco fixes CO2 to RuBP\nReduction to G3P uses ATP and NADPH from the light reactions";
+  const chapter = (number: number, start: number, end: number): Chapter => ({ number, title: `Chapter ${number}`, start, end });
+  const chapters = [chapter(7, 100, 115), chapter(8, 115, 130), chapter(9, 130, 145)];
+  /** Photosynthesis is in chapter 8, with a passing mention in chapter 9. */
+  const biology = (): Book => ({
+    ...book(300, { 120: PLANTS.repeat(8), 122: CALVIN.repeat(8), 140: `Chlorophyll in the thylakoid absorbs light. ${FILLER.repeat(8)}` }),
+    chapters,
+  });
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+  const run = async (b: Book[], m: Material[], focus = "", max?: number) => {
+    const picked = await pickPages(b, m, focus, max);
+    return { pages: picked.pages.map((p) => p.page), chapters: picked.chapters.map((c) => c.map((x) => x.number)) };
+  };
+
+  it("sends the whole chapter the course names", async () => {
+    expect(await run([biology()], [material([light, dark], 8)])).toEqual({ pages: range(115, 130), chapters: [[8]] });
+  });
+
+  it("starts with the matching pages when the chapter doesn't fit", async () => {
+    const { pages } = await run([biology()], [material([light, dark], 8)], "", 4200);
+    expect(pages).toEqual(expect.arrayContaining([120, 122]));
+    expect(pages.length).toBeLessThan(6);
+  });
+
+  it("finds the chapter by its content when none is named", async () => {
+    expect(await run([biology()], [material([light, dark])])).toEqual({ pages: range(118, 125), chapters: [[8]] });
+  });
+
+  it("goes by the content when the course numbers another edition", async () => {
+    expect((await run([biology()], [material([light, dark], 7)])).chapters).toEqual([[8]]);
+  });
+
+  it("looks up each file in its own chapter", async () => {
+    const b = biology();
+    b.pages[105] = "Stomata close on hot days and guard cells swell. ".repeat(10);
+    const picked = await run([b], [material([light, dark], 8), material(["Guard cells swell and stomata close"], 7)]);
+    expect(picked).toEqual({ pages: range(100, 130), chapters: [[7, 8]] });
+  });
+
+  it("follows the chapter the student asks for", async () => {
+    expect((await run([biology()], [material([light, dark], 8)], "chapter 9")).chapters).toEqual([[9]]);
+  });
+
+  it("uses the name alone for files without text", async () => {
+    expect((await run([biology()], [material(["Chapter 8"], 8)])).chapters).toEqual([[8]]);
+  });
+
+  it("doesn't take the chapter with that number from a book about something else", async () => {
+    const history = { ...book(300, {}, "History"), chapters };
+    expect(await run([history], [material([light, dark], 8)])).toEqual({ pages: [], chapters: [[]] });
+    expect((await run([history, biology()], [material([light, dark], 8)])).chapters).toEqual([[], [8]]);
+  });
+
+  it("takes the chapter from the title, then the opening slides, then the closest module", () => {
+    const path = ["Unit 2 (Chapters 4-6)", "Week 5: Ch. 5"];
+    expect(namedChapters("Chapter 6 slides", ["Chapter 8\nPhotosynthesis"], path)).toEqual([6]);
+    expect(namedChapters("Lecture 9", ["Chapter 8\nPhotosynthesis"], path)).toEqual([8]);
+    expect(namedChapters("Lecture 9", ["Welcome\nReading: Campbell ch. 8-9"], path)).toEqual([8, 9]);
+    expect(namedChapters("Lecture 9", ["As chapter 2 showed"], path)).toEqual([5]);
+    expect(namedChapters("Lecture 9", ["Photosynthesis"], ["Week 5"])).toEqual([]);
+  });
+
+  it("says which chapters were used", () => {
+    expect(chapterLabel(chapters.slice(0, 2))).toBe(" (ch. 7, 8)");
+    expect(chapterLabel([{ ...chapters[0], number: null, title: "Photosynthesis" }])).toBe(" (Photosynthesis)");
+    expect(chapterLabel([])).toBe("");
   });
 });

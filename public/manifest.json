@@ -11,7 +11,7 @@
   },
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "src/sidepanel/index.html" },
-  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "downloads", "nativeMessaging", "tabs", "webNavigation"],
+  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "nativeMessaging", "tabs", "webNavigation"],
   "host_permissions": [
     "https://kennesaw.view.usg.edu/*",
     "https://*.brightspace.com/*",

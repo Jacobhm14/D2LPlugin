@@ -14,8 +14,7 @@ type Props = {
 };
 
 export function Quiz(props: Props) {
-  const { saved, questions } = props;
-  if (!questions.length) return <p class="muted">No quiz questions in this set.</p>;
+  const { saved } = props;
   if (!saved) return <QuizRun {...props} />;
   // Regenerated questions get a new key, so nothing carries over from the old ones.
   return <SavedQuiz key={`${saved.id}:${saved.revision?.quiz ?? ""}`} {...props} saved={saved} />;

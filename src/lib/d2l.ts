@@ -4,17 +4,15 @@
 // If a direct request is rejected, we fall back to running the same fetch
 // inside an open D2L tab (a same-origin request).
 
-export class D2LAuthError extends Error {
-  constructor(message = "Not signed in to D2L. Open D2L in a tab, sign in, then try again.") {
-    super(message);
-    this.name = "D2LAuthError";
+class D2LAuthError extends Error {
+  constructor() {
+    super("Not signed in to D2L. Open D2L in a tab, sign in, then try again.");
   }
 }
 
 export interface Course {
   id: number;
   name: string;
-  code: string;
   startDate: string | null;
   endDate: string | null;
   lastAccessed: string | null;
@@ -26,9 +24,6 @@ export interface Topic {
   title: string;
   url: string | null;
   type: "File" | "Link" | string;
-  dueDate: string | null;
-  startDate: string | null;
-  endDate: string | null;
   /** Module titles from the root down to this topic's parent. */
   path: string[];
 }
@@ -40,23 +35,18 @@ export interface ContentModule {
   topics: Topic[];
 }
 
-export interface DueItem {
+interface DueItem {
   courseId: number;
   name: string;
-  type: string;
   dueDate: string | null;
   endDate: string | null;
   completed: boolean;
-  url: string | null;
 }
 
-export interface CalendarEvent {
+interface CalendarEvent {
   courseId: number;
-  courseName: string;
   title: string;
-  description: string;
   start: string;
-  end: string;
   allDay: boolean;
 }
 
@@ -74,7 +64,7 @@ interface RawVersion {
 }
 
 interface RawEnrollment {
-  OrgUnit: { Id: number; Name: string; Code: string | null; Type: { Id: number } };
+  OrgUnit: { Id: number; Name: string };
   Access: {
     IsActive: boolean;
     CanAccess: boolean;
@@ -86,13 +76,9 @@ interface RawEnrollment {
 
 interface RawTopic {
   TopicId: number;
-  Identifier?: string;
   Title: string;
   Url: string | null;
   TypeIdentifier: string;
-  DueDateTime?: string | null;
-  StartDateTime?: string | null;
-  EndDateTime?: string | null;
   IsHidden?: boolean;
 }
 
@@ -107,21 +93,15 @@ interface RawModule {
 interface RawScheduledItem {
   OrgUnitId: number;
   ItemName: string;
-  ItemType: number | string;
-  ItemUrl?: string | null;
   DueDate: string | null;
   EndDate: string | null;
   DateCompleted?: string | null;
-  CompletionType?: number;
 }
 
 interface RawEvent {
   OrgUnitId: number;
-  OrgUnitName?: string;
   Title: string;
-  Description?: string;
   StartDateTime: string;
-  EndDateTime: string;
   IsAllDayEvent: boolean;
 }
 
@@ -141,9 +121,6 @@ export function parseToc(raw: { Modules: RawModule[] }): ContentModule[] {
           title: t.Title,
           url: t.Url,
           type: t.TypeIdentifier,
-          dueDate: t.DueDateTime ?? null,
-          startDate: t.StartDateTime ?? null,
-          endDate: t.EndDateTime ?? null,
           path: here,
         })),
     };
@@ -204,7 +181,7 @@ function fileNameFromDisposition(header: string | null): string | null {
 // ---- client ----
 
 type TabFetchResult =
-  | { ok: true; status: number; contentType: string; disposition: string | null; base64: string }
+  | { ok: true; contentType: string; disposition: string | null; base64: string }
   | { ok: false; status: number };
 
 export class D2LClient {
@@ -217,7 +194,7 @@ export class D2LClient {
   }
 
   /** Runs the fetch inside an open D2L tab so it is same-origin. */
-  private async tabFetch(path: string): Promise<FileResult & { status: number }> {
+  private async tabFetch(path: string): Promise<FileResult> {
     const tabs = await chrome.tabs.query({ url: this.origin + "/*" });
     const tab = tabs.find((t) => t.id !== undefined);
     if (!tab?.id) throw new D2LAuthError();
@@ -234,7 +211,6 @@ export class D2LClient {
         }
         return {
           ok: true,
-          status: r.status,
           contentType: r.headers.get("content-type") ?? "",
           disposition: r.headers.get("content-disposition"),
           base64: btoa(bin),
@@ -249,7 +225,6 @@ export class D2LClient {
     }
     const bytes = Uint8Array.from(atob(out.base64), (c) => c.charCodeAt(0));
     return {
-      status: out.status,
       blob: new Blob([bytes], { type: out.contentType }),
       contentType: out.contentType,
       fileName: fileNameFromDisposition(out.disposition),
@@ -293,17 +268,11 @@ export class D2LClient {
     return JSON.parse(await r.blob.text()) as T;
   }
 
-  async getVersions(): Promise<{ lp: string; le: string }> {
+  private async getVersions(): Promise<{ lp: string; le: string }> {
     if (this.versions) return this.versions;
     const raw = await this.json<RawVersion[]>("/d2l/api/versions/");
     this.versions = { lp: pickVersion(raw, "lp", "1.46"), le: pickVersion(raw, "le", "1.74") };
     return this.versions;
-  }
-
-  async whoAmI(): Promise<{ firstName: string; lastName: string }> {
-    const { lp } = await this.getVersions();
-    const r = await this.json<{ FirstName: string; LastName: string }>(`/d2l/api/lp/${lp}/users/whoami`);
-    return { firstName: r.FirstName, lastName: r.LastName };
   }
 
   async getCourses(): Promise<Course[]> {
@@ -321,7 +290,6 @@ export class D2LClient {
         out.push({
           id: e.OrgUnit.Id,
           name: e.OrgUnit.Name,
-          code: e.OrgUnit.Code ?? "",
           startDate: e.Access.StartDate,
           endDate: e.Access.EndDate,
           lastAccessed: e.Access.LastAccessed,
@@ -358,11 +326,9 @@ export class D2LClient {
         out.push({
           courseId: i.OrgUnitId,
           name: i.ItemName,
-          type: String(i.ItemType),
           dueDate: i.DueDate,
           endDate: i.EndDate,
           completed: !!i.DateCompleted,
-          url: i.ItemUrl ?? null,
         });
       }
       next = r.Next ? r.Next.replace(this.origin, "") : null;
@@ -381,11 +347,8 @@ export class D2LClient {
       for (const e of r.Objects) {
         out.push({
           courseId: e.OrgUnitId,
-          courseName: e.OrgUnitName ?? "",
           title: e.Title,
-          description: (e.Description ?? "").slice(0, 500),
           start: e.StartDateTime,
-          end: e.EndDateTime,
           allDay: e.IsAllDayEvent,
         });
       }

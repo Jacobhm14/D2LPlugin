@@ -6,6 +6,9 @@ vi.mock("../src/lib/claude-code", async (original) => ({
   ...(await original<typeof import("../src/lib/claude-code")>()),
   runOnPlan,
 }));
+const listTextbooks = vi.hoisted(() => vi.fn<(courseId?: number) => Promise<TextbookInfo[]>>());
+const findPassages = vi.hoisted(() => vi.fn<typeof import("../src/lib/textbooks").findPassages>());
+vi.mock("../src/lib/textbooks", () => ({ listTextbooks, findPassages })); // There's no IndexedDB here.
 
 import { generateStudySet, type QuestionSection } from "../src/lib/claude";
 import { D2LClient, type Topic } from "../src/lib/d2l";
@@ -14,6 +17,7 @@ import { deleteSet, listSets, loadAdded, saveAdded, saveSet, type Difficulty, ty
 import { getRegeneration, loadBaseDifficulty, regenerateQuestions, saveBaseDifficulty, watchRegenerations } from "../src/lib/regenerate";
 import type { StudySet } from "../src/lib/schemas";
 import { DEFAULT_SETTINGS } from "../src/lib/storage";
+import type { TextbookInfo } from "../src/lib/textbooks";
 
 const mc = (question: string): StudySet["multipleChoice"][number] => ({
   question, options: ["right", "b", "c", "d"], answerIndex: 0, explanation: "", difficulty: "easy",
@@ -30,7 +34,7 @@ const savedSet = (more: Partial<SavedSet> = {}): SavedSet => ({
 });
 
 const topic = (id: number): Topic => ({
-  id, title: `Notes ${id}`, url: `/notes${id}.txt`, type: "File", dueDate: null, startDate: null, endDate: null, path: [],
+  id, title: `Notes ${id}`, url: `/notes${id}.txt`, type: "File", path: [],
 });
 /** A D2L course holding only the given files. */
 function course(ids: number[]): D2LClient {
@@ -71,6 +75,8 @@ beforeEach(() => {
     },
   });
   runOnPlan.mockReset().mockImplementation(answerBoth);
+  listTextbooks.mockReset().mockResolvedValue([]);
+  findPassages.mockReset();
 });
 
 describe("base difficulty", () => {
@@ -219,12 +225,49 @@ describe("files that left the course", () => {
     expect(await stored()).toEqual(savedSet());
   });
 
-  it("says when an older set's textbook can't be used", async () => {
-    await saveSet(savedSet({ sourceTitles: ["Notes 1", "Notes 2", "Campbell Biology"] }));
+  it("says when an older set may have had more than its course files", async () => {
+    await saveSet(savedSet({ sourceTitles: ["Notes 1", "Notes 2", "My notes.docx"] }));
     const r = regenerate("quiz");
     await r.finished;
     expect(r.error).toBeNull();
-    expect(r.note).toContain("Only the course files were used");
+    expect(r.note).toContain("they weren't kept");
+  });
+});
+
+describe("the course's textbooks", () => {
+  const biology: TextbookInfo = { id: "7:abc", courseId: 7, title: "Biology", fileName: "b.pdf", pageCount: 900, addedAt: "2026-01-01" };
+  const excerpt: ExtractedSource = {
+    title: "Biology (ch. 8)", kind: "text", approxChars: 5,
+    blocks: [{ type: "document", title: "Biology", source: { type: "text", media_type: "text/plain", data: "[Biology, p. 214] CHAPTER TEXT" } }],
+  };
+
+  it("are used without being chosen", async () => {
+    await saveSet(savedSet({ focus: "mitosis" }));
+    listTextbooks.mockResolvedValue([biology]);
+    findPassages.mockResolvedValue(excerpt);
+    const r = regenerate("quiz");
+    await r.finished;
+    expect(r.note).toBeNull();
+    expect(listTextbooks).toHaveBeenCalledWith(7);
+    const [books, items, focus] = findPassages.mock.calls[0];
+    expect([books, items.map((x) => x.source.title), focus]).toEqual([[biology], ["Notes 1", "Notes 2"], "mitosis"]);
+    const req = runOnPlan.mock.calls[0][0];
+    expect(promptOf(req)).toContain('Textbook excerpts: "Biology (ch. 8)"');
+    expect(JSON.stringify(req.content)).toContain("CHAPTER TEXT");
+  });
+
+  it.each<[string, () => void, string]>([
+    ["nothing in them matches", () => findPassages.mockResolvedValue(null), "Nothing in your textbooks matched"],
+    ["they can't be read", () => findPassages.mockRejectedValue(new Error("Disk error")), "couldn't be read"],
+  ])("don't stop the work when %s", async (_, setUp, note) => {
+    await saveSet(savedSet());
+    listTextbooks.mockResolvedValue([biology]);
+    setUp();
+    const r = regenerate("quiz");
+    await r.finished;
+    expect(r.error).toBeNull();
+    expect(r.note).toContain(note);
+    expect((await stored()).set.multipleChoice[0].question).toBe("New quiz question?");
   });
 });
 
@@ -234,7 +277,7 @@ describe("pages, videos and local files added to a set", () => {
     blocks: [{ type: "document", title: "Lecture 3", source: { type: "text", media_type: "text/plain", data: "[0:01] MITOSIS TRANSCRIPT" } }],
   };
   const added = [{ key: "https://media.test/3", source: video }];
-  const fromVideo = savedSet({ topicIds: [], sourceTitles: [video.title], bookIds: [], addedTitles: [video.title] });
+  const fromVideo = savedSet({ topicIds: [], sourceTitles: [video.title], addedTitles: [video.title] });
 
   it("uses the kept content, without needing any course file", async () => {
     await saveAdded("s1", added);

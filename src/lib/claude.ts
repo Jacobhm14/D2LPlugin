@@ -41,11 +41,11 @@ function client(settings: Settings): Anthropic {
   return new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
 }
 
-export interface CallOptions<S extends z.ZodType> {
+interface CallOptions<S extends z.ZodType> {
   system: string;
   content: SourceBlock[];
   schema: S;
-  effort?: "low" | "medium" | "high";
+  effort: "low" | "medium" | "high";
   maxTokens?: number;
   signal?: AbortSignal;
 }
@@ -71,7 +71,7 @@ async function planCall<S extends z.ZodType>(settings: Settings, opts: CallOptio
   const { output, stopReason, usage } = await runOnPlan(
     {
       model: settings.model,
-      effort: opts.effort ?? "medium",
+      effort: opts.effort,
       system: opts.system,
       schema: z.toJSONSchema(opts.schema, { target: "draft-7" }),
       content: opts.content,
@@ -98,7 +98,7 @@ async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOption
         max_tokens: opts.maxTokens ?? 32000,
         system: opts.system,
         messages: [{ role: "user", content: opts.content }],
-        output_config: { effort: opts.effort ?? "medium", format: { type, schema } },
+        output_config: { effort: opts.effort, format: { type, schema } },
         // If a safety classifier declines (rare for course material), the API retries
         // on a fallback model inside the same call.
         betas: ["server-side-fallback-2026-07-01"],
@@ -148,7 +148,7 @@ export function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
 /** The two kinds of question a study set holds. */
 export type QuestionSection = "quiz" | "written";
 
-export interface StudyOptions {
+interface StudyOptions {
   flashcards: number;
   multipleChoice: number;
   shortAnswer: number;
@@ -167,7 +167,7 @@ const VIDEO_RULES = `Lecture videos come as transcripts of their captions, with 
 
 const MATH_RULE = "Use LaTeX-free notation for math (e.g. x^2, sqrt(x)).";
 
-const TEXTBOOK_RULES = `Sometimes excerpts from the student's own textbook are included, labelled with page numbers. The course materials decide what is in scope; use the textbook to check facts, fill in explanations the slides leave out, and sharpen definitions, not to add topics the course doesn't cover. Where it adds something, cite it by copying the page heading exactly, such as "(Title, p. 214)" or "(Title, PDF p. 214)"; never use a page number that isn't in a heading. If the textbook and the course materials disagree, follow the course materials`;
+const TEXTBOOK_RULES = `Sometimes excerpts from the student's own textbook are included, labelled with page numbers. They come from the chapters that go with the course materials. The course materials decide which topics are in scope. Within those topics, draw on the textbook throughout: add the explanations, mechanisms, conditions and examples the slides leave out or only name, and test them too. Leave out parts of a chapter the course materials don't touch, unless the student's focus asks for them. Where the textbook adds something, cite it by copying the page heading exactly, such as "(Title, p. 214)" or "(Title, PDF p. 214)"; never use a page number that isn't in a heading. If the textbook and the course materials disagree, follow the course materials`;
 
 const STUDY_SYSTEM = `You are a study coach for a university student. You turn their own course materials into study material.
 
@@ -244,7 +244,7 @@ ${difficultyText(opts.difficulty, ["quiz", "written"])}${focusText(opts.focus)}`
   });
 }
 
-export interface QuestionRequest {
+interface QuestionRequest {
   section: QuestionSection;
   difficulty: Difficulty;
   count: number;
@@ -323,7 +323,6 @@ export async function digestSyllabus(settings: Settings, courseName: string, sou
 }
 
 export interface PlanInput {
-  weekStart: Date;
   timeZone: string;
   days: string[]; // e.g. "Mon 2026-12-14"
   prefs: Settings["planner"];

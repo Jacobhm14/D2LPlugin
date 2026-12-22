@@ -22,9 +22,10 @@ export interface SavedSet {
   sourceTitles: string[];
   createdAt: string;
   set: StudySet;
-  /** Textbooks and focus the set was made with. Missing on sets saved before questions could be regenerated. */
-  bookIds?: string[];
-  /** Titles of the pages, videos and local files it was made with. Their content is kept apart, see saveAdded. */
+  /**
+   * Titles of the pages, videos and local files it was made with. Their content is kept apart, see saveAdded.
+   * Missing on sets saved before questions could be regenerated.
+   */
   addedTitles?: string[];
   focus?: string;
   /** What each kind of question was last generated with. Missing means "mixed". */
@@ -46,25 +47,21 @@ export interface MissedQuestion {
   lastMissed: string;
 }
 
-export interface SavedDigest {
+interface SavedDigest {
   courseId: number;
   topicId: number;
-  topicTitle: string;
-  createdAt: string;
   digest: SyllabusDigest;
 }
 
 export interface SavedPlan {
   id: string; // week start YYYY-MM-DD
-  createdAt: string;
-  courseNames: string[];
   plan: WeekPlan;
 }
 
 export const SETS = "studySets";
-export const MISSED = "missedQuestions";
-export const DIGESTS = "syllabusDigests";
-export const PLANS = "plans";
+const MISSED = "missedQuestions";
+const DIGESTS = "syllabusDigests";
+const PLANS = "plans";
 
 export function newId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
