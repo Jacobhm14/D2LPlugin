@@ -24,6 +24,8 @@ export function CourseSelect({ value, onChange }: { value: Course | null; onChan
   if (!courses) return <p class="muted">Loading your courses…</p>;
 
   const list = showAll ? [...courses].sort((a, b) => a.name.localeCompare(b.name)) : currentCourses(courses);
+  // Missed questions can lead back to a past course, which would otherwise show as blank.
+  if (value && !list.some((c) => c.id === value.id)) list.push(value);
   return (
     <div>
       <label class="field">

@@ -11,8 +11,8 @@ import { followTheme } from "./theme";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "study", label: "Study" },
-  { id: "planner", label: "Planner" },
   { id: "review", label: "Review" },
+  { id: "planner", label: "Planner" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -110,10 +110,13 @@ export function App() {
           <div hidden={tab !== "study"}>
             <StudyTab />
           </div>
+          <div hidden={tab !== "review"}>
+            {/* Other tabs change what there is to review, so it has to know when it's opened. */}
+            <ReviewTab visible={tab === "review"} />
+          </div>
           <div hidden={tab !== "planner"}>
             <PlannerTab />
           </div>
-          <div hidden={tab !== "review"}>{tab === "review" && <ReviewTab />}</div>
           <div hidden={tab !== "settings"}>
             <SettingsTab />
           </div>

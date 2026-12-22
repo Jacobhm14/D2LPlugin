@@ -1,6 +1,10 @@
 // Saved study sets, missed questions, syllabus digests and plans (all local).
+import { deleteProgress } from "./progress";
 import type { StudySet, SyllabusDigest, WeekPlan } from "./schemas";
-import { loadCollection, putInCollection, removeFromCollection } from "./storage";
+import { changeCollection, loadCollection, putInCollection, removeFromCollection } from "./storage";
+
+/** How hard generated questions should be. "mixed" spreads them from easy to hard. */
+export type Difficulty = "easy" | "medium" | "hard" | "mixed";
 
 export interface SavedSet {
   id: string;
@@ -10,6 +14,13 @@ export interface SavedSet {
   sourceTitles: string[];
   createdAt: string;
   set: StudySet;
+  /** Textbooks and focus the set was made with. Missing on sets saved before questions could be regenerated. */
+  bookIds?: string[];
+  focus?: string;
+  /** What each kind of question was last generated with. Missing means "mixed". */
+  difficulty?: { quiz: Difficulty; written: Difficulty };
+  /** Changes whenever that kind of question is regenerated, so progress on the old questions is dropped. */
+  revision?: { quiz?: string; written?: string };
 }
 
 export interface MissedQuestion {
@@ -17,6 +28,10 @@ export interface MissedQuestion {
   setId: string;
   courseName: string;
   question: StudySet["multipleChoice"][number];
+  /** Missing on questions missed in older versions. */
+  courseId?: number;
+  /** Index of the wrong option chosen last. */
+  picked?: number;
   missedCount: number;
   lastMissed: string;
 }
@@ -50,19 +65,21 @@ export async function listSets(): Promise<SavedSet[]> {
   return Object.values(c).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 export const saveSet = (s: SavedSet) => putInCollection(SETS, s.id, s);
-export const deleteSet = (id: string) => removeFromCollection(SETS, id);
+export const deleteSet = (id: string) => removeFromCollection(SETS, id).then(() => deleteProgress(id));
 
-export async function recordMiss(setId: string, courseName: string, q: MissedQuestion["question"]): Promise<void> {
-  const c = await loadCollection<MissedQuestion>(MISSED);
-  const id = `${setId}:${q.question.slice(0, 80)}`;
-  const prev = c[id];
-  await putInCollection<MissedQuestion>(MISSED, id, {
-    id,
-    setId,
-    courseName,
-    question: q,
-    missedCount: (prev?.missedCount ?? 0) + 1,
-    lastMissed: new Date().toISOString(),
+export function recordMiss(from: SavedSet, q: MissedQuestion["question"], picked: number): Promise<void> {
+  const id = `${from.id}:${q.question.slice(0, 80)}`;
+  return changeCollection<MissedQuestion>(MISSED, (c) => {
+    c[id] = {
+      id,
+      setId: from.id,
+      courseId: from.courseId,
+      courseName: from.courseName,
+      question: q,
+      picked,
+      missedCount: (c[id]?.missedCount ?? 0) + 1,
+      lastMissed: new Date().toISOString(),
+    };
   });
 }
 

@@ -1,5 +1,5 @@
 import type { Ref } from "preact";
-import { useEffect, useReducer, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useReducer, useRef, useState } from "preact/hooks";
 import { addTextbook, deleteTextbook, listTextbooks, type TextbookInfo } from "../lib/textbooks";
 import { errorMessage } from "./hooks";
 import "./textbooks.css";
@@ -139,6 +139,7 @@ export function TextbookPanel(props: {
       excluded.delete(book.id);
       setConfirming(null);
       await reload.current();
+      notify(courseId); // Another tab may be showing the same course.
       fileInput.current?.focus();
     } catch {
       setError(`"${book.title}" couldn't be deleted. Try again.`);
@@ -283,10 +284,11 @@ function ConfirmDelete(props: { book: TextbookInfo; disabled?: boolean; onDelete
 
 function UploadProgress(props: { upload: Upload; elsewhere: boolean; cancelRef: Ref<HTMLButtonElement> }) {
   const { upload: u, elsewhere, cancelRef } = props;
+  const id = useId();
   return (
     <div class="stack textbook-progress">
       <div class="row">
-        <span class="grow small textbook-title" id="textbook-progress">
+        <span class="grow small textbook-title" id={id}>
           Reading "{u.fileName}"{elsewhere && " for another course"}
           <span class="muted block">
             {u.total ? `Page ${u.page.toLocaleString()} of ${u.total.toLocaleString()}` : "Opening the file…"}
@@ -298,7 +300,7 @@ function UploadProgress(props: { upload: Upload; elsewhere: boolean; cancelRef: 
         </button>
       </div>
       {/* Without a value the bar shows that work is under way but not how much is left. */}
-      <progress aria-labelledby="textbook-progress" max={u.total || 1} value={u.total ? u.page : undefined} />
+      <progress aria-labelledby={id} max={u.total || 1} value={u.total ? u.page : undefined} />
     </div>
   );
 }

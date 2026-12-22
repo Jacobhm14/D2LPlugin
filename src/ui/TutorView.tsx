@@ -21,6 +21,8 @@ import "./tutor.css";
 
 interface Props {
   session: TutorSession;
+  /** False while another tab covers the conversation. */
+  visible: boolean;
   onChange?: (s: TutorSession) => void;
 }
 
@@ -129,7 +131,7 @@ function Tutor(props: Props) {
 
   useLayoutEffect(() => {
     if (root.current) showLatest(root.current);
-  }, [s.turn, working, failure, mapOpen]);
+  }, [s.turn, working, failure, mapOpen, props.visible]);
 
   // Buttons go away while a request runs, so hand the keyboard back to the answer box afterwards.
   const wasWorking = useRef(false);
@@ -152,7 +154,7 @@ function Tutor(props: Props) {
         </p>
         {s.unusableSources.length > 0 && <p class="muted small">Nothing usable in: {s.unusableSources.join(", ")}</p>}
       </header>
-      <SkillMap session={s} open={mapOpen} onToggle={() => setMapOpen(!mapOpen)} onPickFocus={pickFocus} />
+      <SkillMap session={s} visible={props.visible} open={mapOpen} onToggle={() => setMapOpen(!mapOpen)} onPickFocus={pickFocus} />
       <div class="talk" role="log" aria-label="Conversation with your tutor">
         {entries.map((e, i) => (
           <Entry key={i} entry={e} />

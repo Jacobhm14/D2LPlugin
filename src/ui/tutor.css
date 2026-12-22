@@ -1,4 +1,8 @@
-/* Master a topic: skill map and conversation */
+/* Master a topic: start form, skill map and conversation */
+.check.use-misses { align-items: flex-start; margin-bottom: 12px; }
+.list.missed-list { margin-top: 8px; }
+.use-misses input { flex: none; margin-top: 4px; }
+
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
@@ -32,6 +36,7 @@
 .skill.focus .skill-name { font-weight: 600; }
 .skill-head .badge { flex: none; }
 .skill-level { display: flex; align-items: center; gap: 12px; }
+.skill-misses { margin: 0; }
 .skill-change { font-weight: 600; white-space: nowrap; }
 .level-meter { display: flex; gap: 2px; flex: none; width: clamp(72px, 26vw, 112px); }
 .level-meter span { position: relative; flex: 1; height: 8px; border: 1px solid var(--muted); transition: background-color 240ms ease-out; }

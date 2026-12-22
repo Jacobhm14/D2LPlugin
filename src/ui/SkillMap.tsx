@@ -10,6 +10,8 @@ const PHASES: { id: Phase; label: string }[] = [
 
 interface Props {
   session: TutorSession;
+  /** False while another tab covers the map. */
+  visible: boolean;
   open: boolean;
   onToggle: () => void;
   /** Set while the student may switch to another subskill. */
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** The skill map: a strip that is always visible, and the full map behind its button. */
-export function SkillMap({ session: s, open, onToggle, onPickFocus }: Props) {
+export function SkillMap({ session: s, visible, open, onToggle, onPickFocus }: Props) {
   const percent = overallProgress(s);
   const placed = s.phase !== "diagnostic";
   const body = useRef<HTMLDivElement>(null);
@@ -31,7 +33,7 @@ export function SkillMap({ session: s, open, onToggle, onPickFocus }: Props) {
     const above = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
     if (below > 0) box.scrollTop += below;
     else if (above < 0) box.scrollTop += above;
-  }, [open, s.focusId]);
+  }, [visible, open, s.focusId]);
 
   return (
     <section class="skill-map" aria-label="Skill map">
@@ -117,6 +119,7 @@ function SkillRow({ session: s, sub, onPickFocus }: { session: TutorSession; sub
   const isFocus = s.phase === "learning" && sub.id === s.focusId;
   const level = sub.level;
   const was = s.changed[sub.id];
+  const misses = (level ?? 0) < s.target ? (sub.quizMisses?.length ?? 0) : 0; // At the target they've been made up for.
   return (
     <li class={isFocus ? "skill focus" : "skill"} aria-current={isFocus || undefined}>
       <div class="skill-head">
@@ -144,6 +147,11 @@ function SkillRow({ session: s, sub, onPickFocus }: { session: TutorSession; sub
           </span>
         )}
       </div>
+      {misses > 0 && (
+        <p class="small muted skill-misses">
+          Missed {misses} quiz question{misses === 1 ? "" : "s"} on this
+        </p>
+      )}
     </li>
   );
 }

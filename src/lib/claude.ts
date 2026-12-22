@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ClaudeError, runOnPlan } from "./claude-code";
 import type { ExtractedSource, SourceBlock } from "./extract";
+import type { Difficulty } from "./library";
 import {
   GradeSchema,
   StudySetSchema,
@@ -131,18 +132,64 @@ export function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
 
 // ---------------- Study material ----------------
 
+/** The two kinds of question a study set holds. */
+export type QuestionSection = "quiz" | "written";
+
 export interface StudyOptions {
   flashcards: number;
   multipleChoice: number;
   shortAnswer: number;
   focus: string;
+  /** Base difficulty of the multiple-choice and short-answer questions. */
+  difficulty: Difficulty;
 }
+
+const GROUNDING = `Ground everything in the provided materials. If you add a fact that is not in them, mark it "(beyond the material)".`;
+
+const QUESTION_RULES = `Prefer questions that test understanding, application and connections between ideas over trivia such as page numbers or who said what. Spread questions across the whole material, not just the start. Follow the difficulty given in the request. Multiple-choice distractors should be plausible misconceptions, never joke answers, and the correct option's position should vary. Label each multiple-choice question with how hard it really is, even when that differs from the difficulty asked for.`;
+
+const MATH_RULE = "Use LaTeX-free notation for math (e.g. x^2, sqrt(x)).";
+
+const TEXTBOOK_RULES = `Sometimes excerpts from the student's own textbook are included, labelled with page numbers. The course materials decide what is in scope; use the textbook to check facts, fill in explanations the slides leave out, and sharpen definitions, not to add topics the course doesn't cover. Where it adds something, cite it by copying the page heading exactly, such as "(Title, p. 214)" or "(Title, PDF p. 214)"; never use a page number that isn't in a heading. If the textbook and the course materials disagree, follow the course materials`;
 
 const STUDY_SYSTEM = `You are a study coach for a university student. You turn their own course materials into study material.
 
-Ground everything in the provided materials. If you add a fact that is not in them, mark it "(beyond the material)". Prefer questions that test understanding, application and connections between ideas over trivia such as page numbers or who said what. Spread questions across the whole material, not just the start. Mix difficulty. Multiple-choice distractors should be plausible misconceptions, never joke answers, and the correct option's position should vary. Keep flashcards atomic: one idea per card. Use plain Markdown in the summary: headings, lists, bold, italic and inline code only, no tables, horizontal rules or code blocks. Use LaTeX-free notation for math (e.g. x^2, sqrt(x)).
+${GROUNDING} ${QUESTION_RULES} Keep flashcards atomic: one idea per card. Use plain Markdown in the summary: headings, lists, bold, italic and inline code only, no tables, horizontal rules or code blocks. ${MATH_RULE}
 
-Sometimes excerpts from the student's own textbook are included, labelled with page numbers. The course materials decide what is in scope; use the textbook to check facts, fill in explanations the slides leave out, and sharpen definitions, not to add topics the course doesn't cover. Where it adds something, cite it by copying the page heading exactly, such as "(Title, p. 214)" or "(Title, PDF p. 214)"; never use a page number that isn't in a heading. If the textbook and the course materials disagree, follow the course materials and point out the difference in the summary.`;
+${TEXTBOOK_RULES} and point out the difference in the summary.`;
+
+const QUESTIONS_SYSTEM = `You are a study coach for a university student. You write new practice questions from their own course materials, for a study set they already have.
+
+${GROUNDING} ${QUESTION_RULES} Write plain text, not Markdown. ${MATH_RULE}
+
+${TEXTBOOK_RULES}.`;
+
+// "hard" has to stay answerable from the files, or it turns into guessing.
+const LEVELS: Record<QuestionSection, string> = {
+  quiz: `For multiple-choice questions:
+- easy: recall and direct comprehension of one idea as the material states it, with distractors a student who read it can rule out
+- medium: apply one idea to a familiar case, with distractors based on common mistakes
+- hard: reason through several steps, combine ideas, or handle a scenario the material doesn't show but does give the means to solve, with close distractors that are wrong in one important detail`,
+  written: `For short-answer questions:
+- easy: state or explain one idea in a sentence or two
+- medium: apply or explain one idea using a familiar case, in a few sentences
+- hard: reason through several steps, compare or combine ideas, or analyse a scenario the material doesn't show but does give the means to solve, and justify the answer`,
+};
+
+function difficultyText(difficulty: Difficulty, sections: QuestionSection[]): string {
+  const base =
+    difficulty === "mixed"
+      ? "Question difficulty: mixed. Spread the questions from easy to hard."
+      : `Question difficulty: ${difficulty}. Write most questions at this level. A few at the level next to it are fine.`;
+  return [base, ...sections.map((s) => LEVELS[s])].join("\n");
+}
+
+function materialsText(courseName: string, sources: ExtractedSource[], textbook?: ExtractedSource | null): string {
+  return `Course: ${courseName}
+Materials: ${sources.map((s) => `"${s.title}"`).join(", ")}${textbook ? `\nTextbook excerpts: "${textbook.title}"` : ""}`;
+}
+
+const focusText = (focus: string) => (focus.trim() ? `\n\nFocus on: ${focus.trim()}` : "");
 
 export async function generateStudySet(
   settings: Settings,
@@ -153,8 +200,7 @@ export async function generateStudySet(
   /** Excerpts from the student's textbooks that match the materials. */
   textbook?: ExtractedSource | null,
 ): Promise<StudySet> {
-  const request = `Course: ${courseName}
-Materials: ${sources.map((s) => `"${s.title}"`).join(", ")}${textbook ? `\nTextbook excerpts: "${textbook.title}"` : ""}
+  const request = `${materialsText(courseName, sources, textbook)}
 
 Create a study set with:
 - a study summary
@@ -162,7 +208,8 @@ Create a study set with:
 - ${opts.flashcards} flashcards
 - ${opts.multipleChoice} multiple-choice questions (4 options each)
 - ${opts.shortAnswer} short-answer questions
-${opts.focus.trim() ? `\nFocus on: ${opts.focus.trim()}` : ""}`;
+
+${difficultyText(opts.difficulty, ["quiz", "written"])}${focusText(opts.focus)}`;
   return structuredCall(settings, {
     system: STUDY_SYSTEM,
     content: [...sourcesToContent(textbook ? [...sources, textbook] : sources), { type: "text", text: request }],
@@ -170,6 +217,52 @@ ${opts.focus.trim() ? `\nFocus on: ${opts.focus.trim()}` : ""}`;
     effort: "medium",
     signal,
   });
+}
+
+export interface QuestionRequest {
+  section: QuestionSection;
+  difficulty: Difficulty;
+  count: number;
+  focus: string;
+  courseName: string;
+  sources: ExtractedSource[];
+  textbook: ExtractedSource | null;
+  /** The set as it is now, so Claude doesn't repeat its questions. */
+  current: StudySet;
+}
+
+/** New questions of one kind for an existing study set. Returns only that part of the set. */
+export async function generateQuestions(
+  settings: Settings,
+  req: QuestionRequest,
+  signal?: AbortSignal,
+): Promise<Pick<StudySet, "multipleChoice"> | Pick<StudySet, "shortAnswer">> {
+  const { section, count, current, sources, textbook } = req;
+  const existing =
+    section === "quiz"
+      ? current.multipleChoice.map((q) => `- ${q.question} (answer: ${q.options[q.answerIndex] ?? "unknown"})`)
+      : current.shortAnswer.map((q) => `- ${q.question}`);
+  const kind = section === "quiz" ? "multiple-choice questions (4 options each)" : "short-answer questions";
+  const request = `${materialsText(req.courseName, sources, textbook)}
+
+Write ${count} new ${kind} for the study set "${current.title}".
+
+${difficultyText(req.difficulty, [section])}${focusText(req.focus)}${
+    existing.length
+      ? `\n\nThe student already has these questions. Don't repeat or reword them: cover different ideas, or test the same idea from a different angle.\n${existing.join("\n")}`
+      : ""
+  }`;
+  const ask = <S extends z.ZodType>(schema: S) =>
+    structuredCall(settings, {
+      system: QUESTIONS_SYSTEM,
+      content: [...sourcesToContent(textbook ? [...sources, textbook] : sources), { type: "text", text: request }],
+      schema,
+      effort: "medium",
+      signal,
+    });
+  return section === "quiz"
+    ? ask(StudySetSchema.pick({ multipleChoice: true }))
+    : ask(StudySetSchema.pick({ shortAnswer: true }));
 }
 
 export async function gradeShortAnswer(

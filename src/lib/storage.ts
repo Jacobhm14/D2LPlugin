@@ -100,17 +100,25 @@ export async function loadCollection<T>(name: string): Promise<Record<string, T>
   return get<Record<string, T>>(name, {});
 }
 
-export async function putInCollection<T>(name: string, id: string, value: T): Promise<void> {
-  const c = await loadCollection<T>(name);
-  c[id] = value;
-  await set(name, c);
+// A change reads the whole collection and writes it back, so changes run one at a time.
+let changes: Promise<unknown> = Promise.resolve();
+
+/** Edits a collection in place. Nothing else can change a collection between the read and the write. */
+export function changeCollection<T>(name: string, edit: (c: Record<string, T>) => void): Promise<void> {
+  const done = changes.then(async () => {
+    const c = await loadCollection<T>(name);
+    edit(c);
+    await set(name, c);
+  });
+  changes = done.catch(() => {});
+  return done;
 }
 
-export async function removeFromCollection(name: string, id: string): Promise<void> {
-  const c = await loadCollection<unknown>(name);
-  delete c[id];
-  await set(name, c);
-}
+export const putInCollection = <T>(name: string, id: string, value: T): Promise<void> =>
+  changeCollection<T>(name, (c) => void (c[id] = value));
+
+export const removeFromCollection = (name: string, id: string): Promise<void> =>
+  changeCollection(name, (c) => void delete c[id]);
 
 export async function clearAllData(): Promise<void> {
   const s = await loadSettings();

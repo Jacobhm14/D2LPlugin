@@ -2,7 +2,8 @@
 
 A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set up for Kennesaw State, `kennesaw.view.usg.edu`). It uses Claude to:
 
-- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. Or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic. Add your textbook PDFs and Claude checks the material against them, with page references. Missed quiz questions go to a **Review** tab for later.
+- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. You set the difficulty and can regenerate the questions at any time. Add your textbook PDFs and Claude checks the material against them, with page references.
+- **Review:** retry the quiz questions you missed, or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic and uses those missed questions to judge it.
 - **Plan:** read each course's syllabus plus D2L due dates and calendar events, then build a weekly study plan around your hours and commitments. Export it as an `.ics` file for Outlook.
 
 It reads D2L using your existing login, so you don't need an API key from your school. Claude runs on your own Claude plan (Pro or Max) through [Claude Code](https://code.claude.com/docs/en/setup) on your computer, so you don't need an Anthropic API key either.
@@ -31,7 +32,12 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 
 - **Study tab:** choose a course, expand modules and tick the files you want. If you're viewing a topic in D2L, it's preselected. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
   - **Textbooks:** click **Add textbook PDF** to add books to a course. The PDF's text is stored in this browser, and only the pages that match your selected files are sent to Claude (up to about 30,000 tokens per study set or tutoring session). The PDF needs selectable text; scans have to go through OCR first. If a PDF has no printed page numbers, citations say "PDF p. N".
-  - **Master a topic:** pick files, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
+  - **Difficulty:** set the base difficulty of quiz and written questions (easy, medium, hard or mixed). Your last choice is remembered.
+  - **Picking up where you left off:** a quiz keeps your place and your score, and written questions keep your answers and grades, even if you close the panel.
+  - **Regenerate questions:** in a set's Quiz or Written view, replace just those questions, with a new difficulty or number if you like. This rereads the original course files, so they need to still be in the course.
+- **Review tab:** two parts.
+  - **Missed questions:** quiz questions you got wrong, by course. Answer one correctly here and it's cleared. **Work on these with the tutor** sets up a tutoring session with the files they came from.
+  - **Master a topic:** pick files, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, starting with parts you missed in quizzes, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Missed quiz questions can lower your starting level in a part until you answer right without help. After that, levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
@@ -65,6 +71,9 @@ Code layout:
 | `src/lib/claude.ts` | Claude calls with structured outputs: study sets, grading, syllabus digests, weekly plans |
 | `src/lib/claude-code.ts` | Sends requests to Claude Code through the helper, so they use your Claude plan |
 | `native/*` | The helper Chrome starts to run Claude Code, and its installer (`npm run connect`) |
+| `src/lib/sources.ts` | Reads the chosen course files and matching textbook pages |
+| `src/lib/regenerate.ts` | Replaces a set's quiz or written questions |
+| `src/lib/progress.ts` | Remembers where you are in each quiz and your written answers |
 | `src/lib/tutor.ts` | The Socratic tutor: prompts, and the rules that decide levels and phases |
 | `src/lib/textbooks.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), page search and PDF text extraction |
 | `src/lib/ics.ts` | Outlook/iCalendar export |
