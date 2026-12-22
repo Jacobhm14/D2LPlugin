@@ -35,7 +35,7 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
-- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, light or dark theme, and a usage counter.
+- **Settings:** model choice (Opus 5.6 by default; Sonnet 5.6 and Haiku 5.5 are cheaper, and Opus 5.5 and Sonnet 5.5 are still available), planner hours and commitments, light or dark theme, and a usage counter.
 
 ## Supported files
 
@@ -75,4 +75,4 @@ Code layout:
 - Use it in line with your courses' AI policies. It's built for studying your own materials, not for graded quizzes or assignments.
 - On a Claude plan, requests count toward the same usage limits as Claude and Claude Code. The extension never sees your Claude login, and Claude Code runs with all its tools turned off.
 - Using your plan this way is for running the extension yourself. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) developers to offer Claude.ai login in their own products or route requests through users' plans, so if you publish this for others, use API keys or get Anthropic's approval.
-- With an API key, costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.5 and about half that on Sonnet 5.5. The Settings tab shows a running estimate.
+- With an API key, costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.6 or 5.5 and about half that on Sonnet 5.6 or 5.5. The Settings tab shows a running estimate.

@@ -18,15 +18,20 @@ import { addUsage, type ModelId, type Settings } from "./storage";
 // $ per million tokens (input, output). Haiku 5.5 is cheaper under 100K input; we use
 // the base rate, so the estimate can run slightly low on very long Haiku prompts.
 const PRICES: Record<ModelId, [number, number]> = {
+  "claude-opus-5-6": [4, 20],
+  "claude-sonnet-5-6": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
   "claude-opus-5-5": [4, 20],
   "claude-sonnet-5-5": [2, 10],
-  "claude-haiku-5-5": [0.1, 0.5],
 };
 
+/** In the order Settings lists them. */
 export const MODEL_LABELS: Record<ModelId, string> = {
-  "claude-opus-5-5": "Claude Opus 5.5 (best quality)",
-  "claude-sonnet-5-5": "Claude Sonnet 5.5 (cheaper, fast)",
+  "claude-opus-5-6": "Claude Opus 5.6 (best quality)",
+  "claude-sonnet-5-6": "Claude Sonnet 5.6 (cheaper, fast)",
   "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)",
+  "claude-opus-5-5": "Claude Opus 5.5 (previous Opus)",
+  "claude-sonnet-5-5": "Claude Sonnet 5.5 (previous Sonnet)",
 };
 
 function client(settings: Settings): Anthropic {
@@ -82,6 +87,8 @@ async function planCall<S extends z.ZodType>(settings: Settings, opts: CallOptio
 
 async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
   const c = client(settings);
+  // Leave out the SDK's own parser: it throws on incomplete JSON before stop_reason can be checked.
+  const { type, schema } = betaZodOutputFormat(opts.schema);
   let msg;
   try {
     const stream = c.beta.messages.stream(
@@ -90,7 +97,7 @@ async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOption
         max_tokens: opts.maxTokens ?? 32000,
         system: opts.system,
         messages: [{ role: "user", content: opts.content }],
-        output_config: { effort: opts.effort ?? "medium", format: betaZodOutputFormat(opts.schema) },
+        output_config: { effort: opts.effort ?? "medium", format: { type, schema } },
         // If a safety classifier declines (rare for course material), the API retries
         // on a fallback model inside the same call.
         betas: ["server-side-fallback-2026-07-01"],
@@ -121,8 +128,14 @@ async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOption
 
   if (msg.stop_reason === "refusal") throw new ClaudeError("Claude declined this request.");
   if (msg.stop_reason === "max_tokens") throw new ClaudeError("The response was too long and got cut off. Try selecting less content.");
-  if (!msg.parsed_output) throw new ClaudeError("Claude's response couldn't be read. Try again.");
-  return msg.parsed_output as z.infer<S>;
+  // Earlier text blocks can hold unfinished JSON, e.g. from a model that declined partway.
+  const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).at(-1) ?? "";
+  try {
+    return opts.schema.parse(JSON.parse(text));
+  } catch {
+    // Includes stop_reason "schema_enforcement_failed", where the output doesn't match the schema.
+    throw new ClaudeError("Claude's response couldn't be read. Try again.");
+  }
 }
 
 export function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
