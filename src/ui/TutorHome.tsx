@@ -13,6 +13,7 @@ import {
   type Phase,
   type TutorSession,
 } from "../lib/tutor";
+import { useCourseFilter } from "./CourseFilter";
 import { errorMessage, useApp } from "./hooks";
 import { ActionBar, BackButton, Icon, SavedRow } from "./parts";
 import { pickedHint, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
@@ -49,6 +50,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
   const [tutoring, setTutoring] = useState<TutorSession | null>(null);
   /** null while loading. */
   const [sessions, setSessions] = useState<TutorSession[] | null>(null);
+  const filter = useCourseFilter(sessions ?? []);
   /** The form is open. Without saved sessions there is only the form. */
   const [starting, setStarting] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -113,6 +115,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
         ac.signal,
       );
       await refreshSessions();
+      filter.showAll(); // Otherwise the new session could be missing from the list.
       setStarting(false);
       setTutoring(session);
     } catch (e) {
@@ -141,8 +144,9 @@ export function TutorHome({ visible, missed, workOn }: Props) {
           <Icon name="plus" />
           Start a new topic
         </button>
+        {filter.picker}
         <ul class="list" aria-label="Tutoring sessions">
-          {sessions.map((s) => (
+          {filter.shown.map((s) => (
             <SavedRow
               key={s.id}
               title={s.topic}
