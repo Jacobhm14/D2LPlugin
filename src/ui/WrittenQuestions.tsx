@@ -2,8 +2,14 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { gradeShortAnswer } from "../lib/claude";
 import type { SavedSet } from "../lib/library";
 import { answerSaver, checkAnswer, loadWritten, type CheckedAnswer, type WrittenAnswer, type WrittenStart } from "../lib/progress";
-import type { StudySet } from "../lib/schemas";
+import type { Grade, StudySet } from "../lib/schemas";
 import { errorMessage, useApp } from "./hooks";
+
+const VERDICTS: Record<Grade["verdict"], string> = {
+  correct: "Correct",
+  partially_correct: "Partly correct",
+  incorrect: "Not correct yet",
+};
 
 type Props = { saved: SavedSet; questions: StudySet["shortAnswer"] };
 
@@ -80,7 +86,7 @@ function ShortAnswer({ n, q, start, running, onType, check }: {
   }, []);
 
   return (
-    <section class="card">
+    <section class="section">
       <label for={id} class="question">
         {n}. {q.question}
       </label>
@@ -97,15 +103,19 @@ function ShortAnswer({ n, q, start, running, onType, check }: {
         <button class="primary" disabled={!answer.trim() || busy} onClick={() => void follow(check(answer))}>
           {busy ? "Checking…" : "Check my answer"}
         </button>
-        <button class="link" onClick={() => setShowModel(!showModel)}>
+        <button class="quiet" aria-expanded={showModel} onClick={() => setShowModel(!showModel)}>
           {showModel ? "Hide model answer" : "Show model answer"}
         </button>
       </div>
-      {error && <p class="error">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
       {checked && grade && (
-        <div class={grade.verdict === "correct" ? "feedback ok" : grade.verdict === "incorrect" ? "feedback bad" : "feedback mid"}>
+        <div class={grade.verdict === "correct" ? "feedback ok" : grade.verdict === "incorrect" ? "feedback bad" : "feedback"} role="status">
           <strong>
-            {grade.verdict.replace("_", " ")} · {grade.score}/100
+            {VERDICTS[grade.verdict]}, {grade.score} out of 100.
           </strong>{" "}
           {grade.feedback}
           {checked.answer.trim() !== answer.trim() && <p class="small muted">This is for your earlier answer.</p>}

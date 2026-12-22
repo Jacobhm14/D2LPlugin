@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { SavedSet } from "../lib/library";
 import type { StudySet } from "../lib/schemas";
 import { Markdown } from "./markdown";
+import { MadeFrom, Segmented, StepBar } from "./parts";
 import { Quiz } from "./Quiz";
 import { RegeneratePanel } from "./RegeneratePanel";
 import { shuffle } from "./shuffle";
@@ -12,46 +13,28 @@ type View = "summary" | "flashcards" | "quiz" | "short";
 export function StudySetView({ saved }: { saved: SavedSet }) {
   const s = saved.set;
   const [view, setView] = useState<View>("summary");
-  const views: { id: View; label: string; n?: number }[] = [
+  const views: { id: View; label: string; count?: number }[] = [
     { id: "summary", label: "Summary" },
-    { id: "flashcards", label: "Cards", n: s.flashcards.length },
-    { id: "quiz", label: "Quiz", n: s.multipleChoice.length },
-    { id: "short", label: "Written", n: s.shortAnswer.length },
+    { id: "flashcards", label: "Cards", count: s.flashcards.length },
+    { id: "quiz", label: "Quiz", count: s.multipleChoice.length },
+    { id: "short", label: "Written", count: s.shortAnswer.length },
   ];
   return (
     <div class="stack">
-      <header>
-        <h2>{s.title}</h2>
-        <p class="muted small">
-          {saved.courseName} · from {saved.sourceTitles.join(", ")}
-        </p>
-      </header>
-      <div class="segmented" role="tablist">
-        {views.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            class={view === v.id ? "active" : ""}
-            onClick={() => setView(v.id)}
-          >
-            {v.label}
-            {v.n !== undefined && <span class="count">{v.n}</span>}
-          </button>
-        ))}
-      </div>
+      <MadeFrom title={s.title} courseName={saved.courseName} sources={saved.sourceTitles} />
+      <Segmented label="Study set" value={view} onChange={setView} options={views} />
       {view === "summary" && <Summary set={s} />}
       {view === "flashcards" && <Flashcards cards={s.flashcards} />}
       {view === "quiz" && (
         <>
-          <RegeneratePanel key="quiz" saved={saved} section="quiz" />
           {s.multipleChoice.length > 0 && <Quiz saved={saved} questions={s.multipleChoice} />}
+          <RegeneratePanel key="quiz" saved={saved} section="quiz" />
         </>
       )}
       {view === "short" && (
         <>
-          <RegeneratePanel key="written" saved={saved} section="written" />
           {s.shortAnswer.length > 0 && <WrittenQuestions saved={saved} questions={s.shortAnswer} />}
+          <RegeneratePanel key="written" saved={saved} section="written" />
         </>
       )}
     </div>
@@ -61,11 +44,9 @@ export function StudySetView({ saved }: { saved: SavedSet }) {
 function Summary({ set }: { set: StudySet }) {
   return (
     <div class="stack">
-      <section class="card">
-        <Markdown text={set.summary} />
-      </section>
+      <Markdown text={set.summary} />
       {set.keyTerms.length > 0 && (
-        <section class="card">
+        <section class="section">
           <h3>Key terms</h3>
           <dl class="terms">
             {set.keyTerms.map((t, i) => (
@@ -103,9 +84,9 @@ export function Flashcards({ cards }: { cards: StudySet["flashcards"] }) {
   if (!cards.length) return <p class="muted">No flashcards in this set.</p>;
   if (!queue.length) {
     return (
-      <section class="card center">
-        <h3>Deck complete</h3>
-        <p class="muted">You worked through all {cards.length} cards.</p>
+      <section class="empty">
+        <h2>Deck complete</h2>
+        <p>You worked through all {cards.length} cards.</p>
         <button
           class="primary"
           onClick={() => {
@@ -133,27 +114,44 @@ export function Flashcards({ cards }: { cards: StudySet["flashcards"] }) {
   };
   return (
     <div class="stack">
-      <p class="muted small">
-        {known} of {cards.length} known · {queue.length} left
-      </p>
+      <div class="intro">
+        <p class="small muted">
+          {known} of {cards.length} known
+        </p>
+        <StepBar label="Cards known" value={known} max={cards.length} />
+      </div>
       <button ref={cardButton} class={flipped ? "flashcard flipped" : "flashcard"} onClick={() => setFlipped(!flipped)} aria-live="polite">
-        <span class="small muted">{flipped ? "Answer" : "Prompt"}</span>
         <span class="flash-text">{flipped ? card.back : card.front}</span>
-        {!flipped && <span class="small muted">Click or press Space to flip</span>}
+        <span class="small muted">{flipped ? "Answer" : "Click or press Space to flip"}</span>
       </button>
-      {flipped && (
-        <div class="row">
-          <button class="secondary grow" onClick={() => next(false)}>
-            Show again
+      {/* Always the same row, so the page doesn't move when a card is flipped. */}
+      <div class="row">
+        {flipped ? (
+          <>
+            <button key="again" class="secondary grow" onClick={() => next(false)}>
+              Show again later
+            </button>
+            <button key="known" class="primary grow" onClick={() => next(true)}>
+              Got it
+            </button>
+          </>
+        ) : (
+          <button key="flip" class="secondary grow" onClick={() => setFlipped(true)}>
+            Show answer
           </button>
-          <button class="primary grow" onClick={() => next(true)}>
-            Got it
-          </button>
-        </div>
+        )}
+      </div>
+      {queue.length > 1 && (
+        <button
+          class="quiet start"
+          onClick={() => {
+            setFlipped(false);
+            setQueue(shuffle(queue));
+          }}
+        >
+          Shuffle the cards left
+        </button>
       )}
-      <button class="link small" onClick={() => setQueue(shuffle(queue))}>
-        Shuffle remaining
-      </button>
     </div>
   );
 }

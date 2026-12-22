@@ -2,6 +2,7 @@ import type { Topic } from "../lib/d2l";
 import { detectKind } from "../lib/extract";
 import { cleanTitle, isPlayerUrl } from "../lib/open-page";
 import { useApp } from "./hooks";
+import { Icon } from "./parts";
 
 export type PageKind = "video" | "slides" | "page";
 
@@ -29,15 +30,16 @@ export function OpenPageCard(props: {
   const kind: PageKind = file === "video" || isPlayerUrl(openTab.url) || isPlayerUrl(topic?.url ?? "") ? "video" : file === "pptx" ? "slides" : "page";
   const label = { video: "Use this video", slides: "Use these slides", page: "Use this page" }[kind];
   return (
-    <section class="card open-page">
+    <section class="open-page" aria-label="Open in your browser">
       <div class="row">
         <div class="grow">
           <span class="muted small block">Open in your browser</span>
           <strong class="open-page-title">{topic?.title ?? cleanTitle(openTab.title)}</strong>
         </div>
         {added ? (
-          <span class="ok-text" role="status">
-            ✓ Added
+          <span class="confirmed" role="status">
+            <Icon name="check" />
+            Selected
           </span>
         ) : (
           <button class="primary" disabled={disabled || reading} onClick={onUse}>
@@ -46,7 +48,7 @@ export function OpenPageCard(props: {
         )}
       </div>
       {problem && (
-        <p class="error small open-page-problem" role="alert">
+        <p class="error small" role="alert">
           {problem}
         </p>
       )}

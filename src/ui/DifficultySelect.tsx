@@ -9,6 +9,14 @@ const LABELS: Record<Difficulty, string> = {
   hard: "Hard: combine ideas in new situations",
 };
 
+/** For the middle of a sentence. */
+export const DIFFICULTY_NAMES: Record<Difficulty, string> = {
+  mixed: "mixed difficulty",
+  easy: "easy",
+  medium: "medium",
+  hard: "hard",
+};
+
 export function DifficultySelect({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
   return (
     <label class="field">

@@ -39,7 +39,7 @@ export function SkillMap({ session: s, visible, open, onToggle, onPickFocus }: P
     <section class="skill-map" aria-label="Skill map">
       <div class="map-strip">
         <p class="map-now">{nowText(s)}</p>
-        <button class="link small" aria-expanded={open} onClick={onToggle}>
+        <button class="quiet small" aria-expanded={open} onClick={onToggle}>
           {open ? "Hide map" : "Show map"}
         </button>
       </div>
@@ -82,7 +82,7 @@ function nowText(s: TutorSession) {
   if (s.phase === "diagnostic") {
     return (
       <>
-        <strong>Finding your level</strong> · question {s.diagnostic.answered + 1} of {s.diagnostic.total}
+        <strong>Finding your level:</strong> question {s.diagnostic.answered + 1} of {s.diagnostic.total}
       </>
     );
   }
@@ -90,7 +90,7 @@ function nowText(s: TutorSession) {
     const total = s.subskills.length + 1;
     return (
       <>
-        <strong>Final assessment</strong> · question {total - (s.final?.left.length ?? 0)} of {total}
+        <strong>Final assessment:</strong> question {total - (s.final?.left.length ?? 0)} of {total}
       </>
     );
   }

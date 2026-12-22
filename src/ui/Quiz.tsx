@@ -1,9 +1,10 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { recordMiss, type SavedSet } from "../lib/library";
 import {
   inOrder, isPartDone, loadQuiz, nextQuestion, pickOption, quizScore, saveQuiz, startQuiz, type QuizState,
 } from "../lib/progress";
 import type { StudySet } from "../lib/schemas";
+import { Icon, StepBar } from "./parts";
 import { shuffle } from "./shuffle";
 
 type Props = {
@@ -32,6 +33,12 @@ function QuizRun({ saved, questions, onCorrect, start }: Props & { start?: QuizS
   const [resumed, setResumed] = useState(() => !!start && isPartDone(start, questions.length));
   const { order, idx, picked, missed } = state;
 
+  // The options turn off once one is chosen, so a keyboard user would lose their place.
+  const next = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (picked !== null && document.activeElement === document.body) next.current?.focus({ preventScroll: true });
+  }, [picked]);
+
   const step = (next: QuizState) => {
     setState(next);
     if (saved) saveQuiz(saved, next).catch(() => {});
@@ -43,18 +50,24 @@ function QuizRun({ saved, questions, onCorrect, start }: Props & { start?: QuizS
 
   if (idx >= order.length) {
     return (
-      <section class="card center">
-        <h3>
-          {quizScore(state)} / {order.length} correct
-        </h3>
-        <p class="muted">{!missed.length ? "Perfect run." : saved ? "Missed questions are saved to Review." : "Keep at it."}</p>
+      <section class="empty">
+        <h2>
+          {quizScore(state)} of {order.length} correct
+        </h2>
+        <p>
+          {!missed.length
+            ? "You got every question right."
+            : saved
+              ? "The ones you missed are saved in Review."
+              : "The ones you missed are still in Review."}
+        </p>
         <div class="row">
           {missed.length > 0 && (
-            <button class="primary grow" onClick={() => step(startQuiz(missed))}>
+            <button class="primary" onClick={() => step(startQuiz(missed))}>
               Retry the {missed.length} missed
             </button>
           )}
-          <button class="secondary grow" onClick={restart}>
+          <button class="secondary" onClick={restart}>
             Restart quiz
           </button>
         </div>
@@ -75,17 +88,21 @@ function QuizRun({ saved, questions, onCorrect, start }: Props & { start?: QuizS
 
   return (
     <div class="stack">
-      <div class="row">
-        <p class="muted small grow">
-          Question {idx + 1} of {order.length} · {q.difficulty}
-        </p>
-        {resumed && (
-          <button class="link small" onClick={restart}>
-            Start over
-          </button>
-        )}
+      <div class="intro">
+        <div class="row small muted">
+          <span class="grow">
+            Question {idx + 1} of {order.length}
+          </span>
+          {resumed && (
+            <button class="link" onClick={restart}>
+              Start over
+            </button>
+          )}
+          <span>{q.difficulty[0].toUpperCase() + q.difficulty.slice(1)}</span>
+        </div>
+        <StepBar label="Questions answered" value={answered ? idx + 1 : idx} max={order.length} />
       </div>
-      <section class="card">
+      <section class="stack">
         <p class="question">{q.question}</p>
         <div class="options">
           {q.options.map((o, i) => {
@@ -96,18 +113,20 @@ function QuizRun({ saved, questions, onCorrect, start }: Props & { start?: QuizS
               <button key={i} class={cls} disabled={answered} onClick={() => choose(i)}>
                 <span class="letter">{String.fromCharCode(65 + i)}</span>
                 <span class="left grow">{o}</span>
+                {answered && i === q.answerIndex && <Icon name="check" />}
+                {answered && i === picked && i !== q.answerIndex && <Icon name="close" />}
               </button>
             );
           })}
         </div>
         {answered && (
-          <div class={picked === q.answerIndex ? "feedback ok" : "feedback bad"}>
+          <div class={picked === q.answerIndex ? "feedback ok" : "feedback bad"} role="status">
             <strong>{picked === q.answerIndex ? "Correct." : "Not quite."}</strong> {q.explanation}
           </div>
         )}
       </section>
       {answered && (
-        <button class="primary" onClick={() => step(nextQuestion(state))}>
+        <button ref={next} class="primary" onClick={() => step(nextQuestion(state))}>
           {idx + 1 < order.length ? "Next question" : "See results"}
         </button>
       )}

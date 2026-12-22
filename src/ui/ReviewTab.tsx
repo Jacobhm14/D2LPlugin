@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clearMiss, listMissed, type MissedQuestion } from "../lib/library";
 import { useApp } from "./hooks";
+import { BackButton, Disclosure, Segmented } from "./parts";
 import { Quiz } from "./Quiz";
 import { TutorHome } from "./TutorHome";
 
@@ -22,16 +23,16 @@ export function ReviewTab({ visible }: { visible: boolean }) {
   if (visible && part === "tutor") tutorOpened.current = true;
 
   return (
-    <div class="stack">
-      <div class="segmented" role="group" aria-label="Review">
-        <button class={part === "missed" ? "active" : ""} aria-pressed={part === "missed"} onClick={() => setPart("missed")}>
-          Missed questions{" "}
-          {!!missed?.length && <span class="count">{missed.length}</span>}
-        </button>
-        <button class={part === "tutor" ? "active" : ""} aria-pressed={part === "tutor"} onClick={() => setPart("tutor")}>
-          Master a topic
-        </button>
-      </div>
+    <div class="page gap">
+      <Segmented
+        label="Review"
+        value={part}
+        onChange={setPart}
+        options={[
+          { id: "missed", label: "Missed questions", count: missed?.length },
+          { id: "tutor", label: "Master a topic" },
+        ]}
+      />
       <div hidden={part !== "missed"}>
         <MissedQuestions
           missed={missed}
@@ -43,7 +44,7 @@ export function ReviewTab({ visible }: { visible: boolean }) {
         />
       </div>
       {tutorOpened.current && (
-        <div hidden={part !== "tutor"}>
+        <div class="page" hidden={part !== "tutor"}>
           <TutorHome visible={visible && part === "tutor"} missed={missed ?? []} workOn={workOn} />
         </div>
       )}
@@ -66,17 +67,15 @@ function MissedQuestions({ missed, refresh, onTutor }: MissedProps) {
 
   if (practice) {
     return (
-      <div class="stack">
-        <button
-          class="link back"
+      <div>
+        <BackButton
           onClick={() => {
             setPractice(null);
             refresh();
           }}
         >
-          ← Back to missed questions
-        </button>
-        <p class="hint">Questions you answer correctly here are cleared from Review.</p>
+          Missed questions
+        </BackButton>
         <Quiz
           questions={practice.map((m) => m.question)}
           onCorrect={(i) => void clearMiss(practice[i].id)}
@@ -89,13 +88,12 @@ function MissedQuestions({ missed, refresh, onTutor }: MissedProps) {
 
   if (!missed.length) {
     return (
-      <section class="card center">
+      <section class="empty">
         <h2>No missed questions</h2>
-        <p class="muted">
-          Take a quiz from a study set. Questions you miss are saved here, so you can practice them again or work on them
-          with the tutor. To learn a topic without a quiz, choose Master a topic above.
+        <p>
+          Quiz questions you get wrong are saved here, so you can practice them again or work on them with the tutor.
         </p>
-        <button class="secondary" onClick={() => goTo("study")}>
+        <button class="primary" onClick={() => goTo("study")}>
           Go to Study
         </button>
       </section>
@@ -107,34 +105,44 @@ function MissedQuestions({ missed, refresh, onTutor }: MissedProps) {
 
   return (
     <div class="stack">
-      <section class="card">
-        <h2>Missed questions</h2>
-        <p class="muted">{missed.length} to review, most-missed first.</p>
-        <button class="primary" onClick={() => setPractice(missed)}>
+      <div class="intro">
+        <h2>
+          {missed.length} question{missed.length === 1 ? "" : "s"} to review
+        </h2>
+        <p class="muted">Answer one correctly and it's cleared from here.</p>
+      </div>
+      {byCourse.size > 1 && (
+        <button class="primary start" onClick={() => setPractice(missed)}>
           Practice all {missed.length}
         </button>
-      </section>
+      )}
       {[...byCourse.entries()].map(([course, items]) => (
-        <section key={course} class="card">
+        <section key={course} class="section">
           <h3>{course}</h3>
           <div class="row">
-            <button class="secondary" aria-label={`Practice ${items.length} from ${course}`} onClick={() => setPractice(items)}>
+            <button
+              class={byCourse.size > 1 ? "secondary" : "primary"}
+              aria-label={`Practice ${items.length} from ${course}`}
+              onClick={() => setPractice(items)}
+            >
               Practice {items.length}
             </button>
             <button class="secondary" aria-label={`Work on these with the tutor: ${course}`} onClick={() => onTutor(items)}>
               Work on these with the tutor
             </button>
           </div>
-          <ul class="list missed-list">
-            {items.map((m) => (
-              <li key={m.id} class="row">
-                <span class="grow small">{m.question.question}</span>
-                <span class="badge" title="Times missed">
-                  {m.missedCount}×
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Disclosure title="See the questions" summary="Most missed first">
+            <ul class="list">
+              {items.map((m) => (
+                <li key={m.id} class="row">
+                  <span class="grow wrap-anywhere">{m.question.question}</span>
+                  <span class="muted small">
+                    Missed {m.missedCount === 1 ? "once" : m.missedCount === 2 ? "twice" : `${m.missedCount} times`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
         </section>
       ))}
     </div>

@@ -6,6 +6,7 @@ import { cleanTitle, pageKey, readOpenPage } from "../lib/open-page";
 import { CourseSelect } from "./CourseSelect";
 import { errorMessage, useApp } from "./hooks";
 import { OpenPageCard, topicFileKind } from "./OpenPageCard";
+import { Disclosure, FileButton, Icon } from "./parts";
 import { TextbookPanel } from "./TextbookPanel";
 
 const FILE_TYPES = ".pdf,.pptx,.docx,.txt,.md,.html,.vtt,.srt,.png,.jpg,.jpeg";
@@ -167,8 +168,8 @@ export function useSourcePicker() {
 }
 export type Picker = ReturnType<typeof useSourcePicker>;
 
-/** The page open in the browser, in its own card at the top. */
-export function OpenPagePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
+/** The page open in the browser, offered above the course list. */
+function OpenPagePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
   return (
     <OpenPageCard
       topic={picker.openTopic}
@@ -181,52 +182,46 @@ export function OpenPagePicker({ picker, disabled }: { picker: Picker; disabled:
   );
 }
 
-/** Course and file choice. Goes inside a card. */
+/** Everything there is to study from: the open page, course files, local files and textbooks. */
 export function SourcePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
   const { course, setCourse, toc, tocError, selected, toggle, addFiles, fileError } = picker;
   return (
     <>
+      <OpenPagePicker picker={picker} disabled={disabled} />
       <CourseSelect value={course} onChange={setCourse} />
       {course && !toc && !tocError && <p class="muted">Loading content…</p>}
       {tocError && <p class="error">{tocError}</p>}
       {toc && (
-        <>
-          <div class="tree" role="group" aria-label="Course content">
-            {toc.length === 0 && <p class="muted">This course has no content yet.</p>}
-            {toc.map((m) => (
-              <ModuleNode key={m.id} module={m} selected={selected} toggle={toggle} depth={0} />
-            ))}
-          </div>
-        </>
+        <div class="tree" role="group" aria-label="Course content">
+          {toc.length === 0 && <p class="muted">This course has no content yet.</p>}
+          {toc.map((m) => (
+            <ModuleNode key={m.id} module={m} selected={selected} toggle={toggle} />
+          ))}
+        </div>
       )}
-      <label class={disabled ? "secondary file-button add-file disabled" : "secondary file-button add-file"}>
-        <input
-          type="file"
-          accept={FILE_TYPES}
-          multiple
-          disabled={disabled}
-          onChange={(e) => {
-            const files = [...(e.currentTarget.files ?? [])];
-            e.currentTarget.value = ""; // Lets the same file be picked again after a problem.
-            if (files.length) void addFiles(files);
-          }}
-        />
-        Add a file
-      </label>
-      <p class="muted small add-file-note">Slides, notes, or a video's transcript or caption file (.vtt, .srt).</p>
-      {fileError && <p class="error">{fileError}</p>}
+      <AddedList picker={picker} disabled={disabled} />
+      <div class="row">
+        <FileButton label="Add a file" accept={FILE_TYPES} disabled={disabled} onFiles={(files) => void addFiles(files)} />
+        <span class="muted small grow">Slides, notes or a video transcript from your computer</span>
+      </div>
+      {fileError && (
+        <p class="error" role="alert">
+          {fileError}
+        </p>
+      )}
+      <BookPicker picker={picker} disabled={disabled} />
     </>
   );
 }
 
 /** The pages, videos and local files that are selected, which aren't in the content list. */
-export function AddedList({ picker, disabled }: { picker: Picker; disabled: boolean }) {
+function AddedList({ picker, disabled }: { picker: Picker; disabled: boolean }) {
   if (!picker.added.length) return null;
   return (
-    <ul class="list added-list">
+    <ul class="list" aria-label="Also selected">
       {picker.added.map((a) => (
         <li key={a.key + a.source.title} class="row">
-          <span class="grow">
+          <span class="grow wrap-anywhere">
             {a.source.title}
             {a.source.note && <span class="muted small block">{a.source.note}</span>}
           </span>
@@ -237,7 +232,7 @@ export function AddedList({ picker, disabled }: { picker: Picker; disabled: bool
             disabled={disabled}
             onClick={() => picker.removeAdded(a)}
           >
-            ×
+            <Icon name="close" />
           </button>
         </li>
       ))}
@@ -245,13 +240,13 @@ export function AddedList({ picker, disabled }: { picker: Picker; disabled: bool
   );
 }
 
-/** The chosen course's textbooks, in their own card. */
-export function BookPicker({ picker, disabled }: { picker: Picker; disabled?: boolean }) {
+/** The chosen course's textbooks. The panel is there even while folded: it decides which books are used. */
+function BookPicker({ picker, disabled }: { picker: Picker; disabled?: boolean }) {
   if (!picker.course) return null;
   return (
-    <section class="card">
+    <Disclosure title="Textbooks" summary={picker.books.length ? `${picker.books.length} in use` : "None in use"}>
       <TextbookPanel courseId={picker.course.id} selected={picker.books} onChange={picker.setBooks} disabled={disabled} />
-    </section>
+    </Disclosure>
   );
 }
 
@@ -259,18 +254,22 @@ function ModuleNode(props: {
   module: ContentModule;
   selected: Set<number>;
   toggle: (id: number) => void;
-  depth: number;
 }) {
-  const { module: m, selected, toggle, depth } = props;
+  const { module: m, selected, toggle } = props;
   const [open, setOpen] = useState(false);
   const all = flattenTopics([m]).filter(readable);
   const count = all.filter((t) => selected.has(t.id)).length;
   return (
     <div class="module">
       <button class="module-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span class="caret">{open ? "▾" : "▸"}</span>
+        <Icon name="chevron" />
         <span class="grow left">{m.title}</span>
-        {count > 0 && <span class="badge">{count}</span>}
+        {count > 0 && (
+          <span class="badge">
+            {count}
+            <span class="visually-hidden"> selected</span>
+          </span>
+        )}
       </button>
       {open && (
         <div class="module-body">
@@ -278,7 +277,7 @@ function ModuleNode(props: {
             <TopicRow key={t.id} topic={t} checked={selected.has(t.id)} toggle={toggle} />
           ))}
           {m.modules.map((c) => (
-            <ModuleNode key={c.id} module={c} selected={selected} toggle={toggle} depth={depth + 1} />
+            <ModuleNode key={c.id} module={c} selected={selected} toggle={toggle} />
           ))}
         </div>
       )}
@@ -304,4 +303,12 @@ function TopicRow({ topic, checked, toggle }: { topic: Topic; checked: boolean; 
       <span>{topic.title}</span>
     </label>
   );
+}
+
+/** What the bar at the bottom says about the choice so far. */
+export function pickedHint({ itemCount, course, readingPage }: Picker): string {
+  if (readingPage) return "Reading the open page…";
+  if (!itemCount) return course ? "Select something to study" : "Choose a course to start";
+  if (!course) return "Choose a course to save this under";
+  return `${itemCount} item${itemCount === 1 ? "" : "s"} selected`;
 }

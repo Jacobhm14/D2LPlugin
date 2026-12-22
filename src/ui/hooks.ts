@@ -6,7 +6,8 @@ import type { Settings } from "../lib/storage";
 
 export interface AppCtx {
   settings: Settings;
-  updateSettings: (s: Settings) => Promise<void>;
+  /** Saves the given settings and keeps the rest. */
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
   d2l: D2LClient;
   courses: Course[] | null;
   coursesError: string | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, minutesBetween, startOfWeek, ymd } from "../src/lib/dates";
+import { addDays, minutesBetween, showDate, showTime, startOfWeek, ymd } from "../src/lib/dates";
 import { currentCourses } from "../src/ui/hooks";
 
 describe("dates", () => {
@@ -11,6 +11,15 @@ describe("dates", () => {
   });
   it("measures block length", () => {
     expect(minutesBetween("09:10", "10:00")).toBe(50);
+  });
+  it("shows a plan's dates and times, and leaves other text alone", () => {
+    expect(showDate("2026-12-21")).toMatch(/21/);
+    expect(showDate("next week")).toBe("next week");
+    expect(showTime("16:00", "16:50")).toMatch(/00.+50/);
+    expect(showTime("23:30", "00:10")).toMatch(/30.+10/);
+    expect(showTime("23:30", "00:10")).not.toMatch(/2026/);
+    expect(showTime("noon")).toBe("noon");
+    expect(showTime("noon", "13:00")).toBe("noon–13:00");
   });
   it("keeps only current-term courses", () => {
     const now = new Date("2026-12-12T12:00:00Z");

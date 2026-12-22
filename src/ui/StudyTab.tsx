@@ -3,14 +3,18 @@ import { generateStudySet } from "../lib/claude";
 import { deleteSet, listSets, newId, saveAdded, saveSet, type SavedSet } from "../lib/library";
 import { getRegeneration, watchRegenerations } from "../lib/regenerate";
 import { readSources } from "../lib/sources";
-import { DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
+import { DIFFICULTY_NAMES, DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
 import { errorMessage, useApp } from "./hooks";
 import { NumField } from "./NumField";
-import { AddedList, BookPicker, OpenPagePicker, SourcePicker, useSourcePicker } from "./SourcePicker";
+import { ActionBar, BackButton, Disclosure, SavedRow, Segmented } from "./parts";
+import { pickedHint, SourcePicker, useSourcePicker } from "./SourcePicker";
 import { StudySetView } from "./StudySetView";
+
+type Part = "new" | "saved";
 
 export function StudyTab() {
   const { d2l, settings, goTo } = useApp();
+  const [part, setPart] = useState<Part>("new");
   const picker = useSourcePicker();
   const { course, chosen, added, itemCount, books } = picker;
   const [counts, setCounts] = useState({ flashcards: 15, multipleChoice: 10, shortAnswer: 3 });
@@ -67,9 +71,10 @@ export function StudyTab() {
       await saveAdded(rec.id, added).catch(() => {});
       await saveSet(rec);
       await refreshSaved();
+      setPart("saved"); // Where the set is found from now on, and where Back leads.
       setActiveId(rec.id);
     } catch (e) {
-      setError(errorMessage(e));
+      if (!ac.signal.aborted) setError(errorMessage(e));
     } finally {
       setStatus(null);
       abortRef.current = null;
@@ -78,112 +83,104 @@ export function StudyTab() {
 
   if (active) {
     return (
-      <div>
-        <button
-          class="link back"
+      <div class="page">
+        <BackButton
           onClick={() => {
             setActiveId(null);
             setNote(null);
             void refreshSaved();
           }}
         >
-          ← Back to content
-        </button>
-        {note && <p class="hint">{note}</p>}
-        <StudySetView saved={active} />
+          Saved sets
+        </BackButton>
+        <div class="stack">
+          {note && <p class="hint">{note}</p>}
+          <StudySetView key={active.id} saved={active} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div class="stack">
-      <OpenPagePicker picker={picker} disabled={!!status} />
+    <div class="page gap">
+      <Segmented
+        label="Study"
+        value={part}
+        onChange={setPart}
+        options={[
+          { id: "new", label: "New study set" },
+          { id: "saved", label: "Saved sets", count: saved.length },
+        ]}
+      />
 
-      <section class="card">
-        <h2>Make a study set</h2>
-        <p class="muted small mode-note">Get a summary, flashcards and practice questions from the files and videos you pick.</p>
+      <div class="page gap" hidden={part !== "new"}>
+        <p class="muted">Get a summary, flashcards and practice questions from the material you select.</p>
         <SourcePicker picker={picker} disabled={!!status} />
-      </section>
+        {itemCount > 0 && (
+          <section class="section" aria-label="Study set options">
+            <label class="field">
+              <span>
+                Focus <span class="optional">(optional)</span>
+              </span>
+              <input
+                type="text"
+                value={focus}
+                placeholder="e.g. exam 2 topics, definitions only"
+                onInput={(e) => setFocus(e.currentTarget.value)}
+              />
+            </label>
+            <Disclosure
+              title="Cards and questions"
+              summary={`${counts.flashcards + counts.multipleChoice + counts.shortAnswer} in total, ${DIFFICULTY_NAMES[difficulty]}`}
+            >
+              <div class="grid3">
+                <NumField label="Flashcards" value={counts.flashcards} onInput={(v) => setCounts({ ...counts, flashcards: v })} />
+                <NumField label="Quiz" value={counts.multipleChoice} onInput={(v) => setCounts({ ...counts, multipleChoice: v })} />
+                <NumField label="Written" value={counts.shortAnswer} onInput={(v) => setCounts({ ...counts, shortAnswer: v })} />
+              </div>
+              <DifficultySelect value={difficulty} onChange={setDifficulty} />
+            </Disclosure>
+          </section>
+        )}
+        <ActionBar status={status} onCancel={() => abortRef.current?.abort()} error={error} hint={pickedHint(picker)}>
+          <button class="primary" disabled={!course || !itemCount || picker.readingPage} onClick={generate}>
+            Make study set
+          </button>
+        </ActionBar>
+      </div>
 
-      <BookPicker picker={picker} disabled={!!status} />
-
-      {itemCount > 0 && (
-        <section class="card">
-          <h3>
-            {itemCount} item{itemCount > 1 ? "s" : ""} selected
-          </h3>
-          <AddedList picker={picker} disabled={!!status} />
-          <div class="grid3">
-            <NumField label="Flashcards" value={counts.flashcards} onInput={(v) => setCounts({ ...counts, flashcards: v })} />
-            <NumField label="Multiple choice" value={counts.multipleChoice} onInput={(v) => setCounts({ ...counts, multipleChoice: v })} />
-            <NumField label="Short answer" value={counts.shortAnswer} onInput={(v) => setCounts({ ...counts, shortAnswer: v })} />
-          </div>
-          <DifficultySelect value={difficulty} onChange={setDifficulty} />
-          <label class="field">
-            <span>Focus (optional)</span>
-            <input
-              type="text"
-              value={focus}
-              placeholder="e.g. exam 2 topics, definitions only"
-              onInput={(e) => setFocus(e.currentTarget.value)}
-            />
-          </label>
-          {status ? (
-            <div class="row">
-              <span class="spinner" aria-hidden="true" />
-              <span class="muted grow">{status}</span>
-              <button class="secondary" onClick={() => abortRef.current?.abort()}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <>
-              {!course && <p class="hint">Choose a course above to save this under.</p>}
-              <button class="primary" disabled={!course || picker.readingPage} onClick={generate}>
-                Generate study set
-              </button>
-            </>
-          )}
-        </section>
-      )}
-      {error && <p class="error">{error}</p>}
-
-      {saved.length > 0 && (
-        <section class="card">
-          <h3>Saved study sets</h3>
+      {part === "saved" &&
+        (saved.length ? (
           <ul class="list">
             {saved.map((s) => (
-              <li key={s.id} class="row">
-                <button
-                  class="link grow left"
-                  onClick={() => {
-                    setNote(null);
-                    setActiveId(s.id);
-                  }}
-                >
-                  <strong>{s.set.title}</strong>
-                  <span class="muted small block">
-                    {s.courseName} · {new Date(s.createdAt).toLocaleDateString()}
-                  </span>
-                </button>
-                <button
-                  class="icon"
-                  title="Delete study set"
-                  aria-label={`Delete ${s.set.title}`}
-                  onClick={async () => {
-                    getRegeneration(s.id, "quiz")?.cancel();
-                    getRegeneration(s.id, "written")?.cancel();
-                    await deleteSet(s.id);
-                    refreshSaved();
-                  }}
-                >
-                  ×
-                </button>
-              </li>
+              <SavedRow
+                key={s.id}
+                title={s.set.title}
+                detail={s.courseName}
+                side={new Date(s.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                question={`Delete "${s.set.title}"?`}
+                onOpen={() => {
+                  setNote(null);
+                  setActiveId(s.id);
+                }}
+                onDelete={async () => {
+                  getRegeneration(s.id, "quiz")?.cancel();
+                  getRegeneration(s.id, "written")?.cancel();
+                  await deleteSet(s.id);
+                  void refreshSaved();
+                }}
+              />
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <section class="empty">
+            <h2>No study sets yet</h2>
+            <p>Sets you make are saved here, with your quiz answers, so you can come back to them.</p>
+            <button class="primary" onClick={() => setPart("new")}>
+              Make a study set
+            </button>
+          </section>
+        ))}
     </div>
   );
 }

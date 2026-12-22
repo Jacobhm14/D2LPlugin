@@ -2,6 +2,7 @@ import type { Ref } from "preact";
 import { useEffect, useId, useReducer, useRef, useState } from "preact/hooks";
 import { addTextbook, deleteTextbook, listTextbooks, type TextbookInfo } from "../lib/textbooks";
 import { errorMessage } from "./hooks";
+import { ConfirmDelete, FileButton, Icon } from "./parts";
 import "./textbooks.css";
 
 // Reading a book takes a while, so uploads live outside the component: they carry on when the student
@@ -149,19 +150,18 @@ export function TextbookPanel(props: {
   const messages = results.filter((r) => r.courseId === courseId);
 
   return (
-    <div>
-      <h3>Textbooks</h3>
+    <>
       <p class="muted small">
-        Claude checks your study material against them. A book's text stays in this browser, except the pages that match your
-        lectures, which are sent to Claude.
+        Claude checks your material against these and cites the pages. Only pages that match are sent to Claude. The rest
+        stays in this browser.
       </p>
       {books.length > 0 && (
-        <ul class="list textbook-list">
+        <ul class="list">
           {books.map((b) => (
             <li key={b.id} class="row">
               {confirming === b.id ? (
                 <ConfirmDelete
-                  book={b}
+                  question={`Delete "${b.title}"?`}
                   disabled={disabled}
                   onDelete={() => remove(b)}
                   onKeep={() => {
@@ -190,31 +190,23 @@ export function TextbookPanel(props: {
       {upload ? (
         <UploadProgress upload={upload} elsewhere={upload.courseId !== courseId} cancelRef={cancelButton} />
       ) : (
-        <label class={disabled ? "secondary file-button disabled" : "secondary file-button"}>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/pdf,.pdf"
-            multiple
-            disabled={disabled}
-            onChange={(e) => {
-              const files = [...(e.currentTarget.files ?? [])];
-              e.currentTarget.value = ""; // Lets the same file be picked again after a problem.
-              if (files.length) void uploadAll(courseId, files);
-            }}
-          />
-          Add textbook PDF
-        </label>
+        <FileButton
+          label="Add textbook PDF"
+          accept="application/pdf,.pdf"
+          disabled={disabled}
+          inputRef={fileInput}
+          onFiles={(files) => void uploadAll(courseId, files)}
+        />
       )}
-      <div role="alert">
-        {error && <p class="error small textbook-message">{error}</p>}
+      <div role="alert" class="textbook-messages">
+        {error && <p class="error small">{error}</p>}
         {messages.map((m) => (
-          <p key={m.text} class={`${m.failed ? "error" : "muted"} small textbook-message`}>
+          <p key={m.text} class={`${m.failed ? "error" : "muted"} small`}>
             {m.text}
           </p>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -252,33 +244,9 @@ function BookRow(props: {
         disabled={disabled}
         onClick={props.onDelete}
       >
-        ×
+        <Icon name="trash" />
       </button>
     </>
-  );
-}
-
-function ConfirmDelete(props: { book: TextbookInfo; disabled?: boolean; onDelete: () => void; onKeep: () => void }) {
-  const { book, disabled, onDelete, onKeep } = props;
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => keep.current?.focus(), []);
-  return (
-    <div
-      class="row grow"
-      role="group"
-      aria-label={`Delete ${book.title}?`}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onKeep();
-      }}
-    >
-      <span class="grow textbook-title">Delete "{book.title}"?</span>
-      <button ref={keep} class="secondary" onClick={onKeep}>
-        Keep
-      </button>
-      <button class="danger" disabled={disabled} onClick={onDelete}>
-        Delete
-      </button>
-    </div>
   );
 }
 

@@ -1,260 +1,313 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { MODEL_LABELS, testApiKey } from "../lib/claude";
-import {
-  clearAllData,
-  loadUsage,
-  resetUsage,
-  type ModelId,
-  type Settings,
-  type Theme,
-  type Usage,
-} from "../lib/storage";
+import { clearAllData, loadUsage, resetUsage, type ModelId, type Settings, type Theme, type Usage } from "../lib/storage";
 import { errorMessage, useApp } from "./hooks";
+import { NumField } from "./NumField";
+import { Segmented } from "./parts";
 import { PlanConnection } from "./PlanConnection";
 
-export function SettingsTab() {
-  const { settings, updateSettings, reloadCourses } = useApp();
-  const [draft, setDraft] = useState<Settings>(settings);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [usage, setUsage] = useState<Usage | null>(null);
+interface Message {
+  ok: boolean;
+  text: string;
+}
+
+function Result({ message }: { message: Message | null }) {
+  return (
+    <div role="status" hidden={!message}>
+      {message && <p class={message.ok ? "ok-text" : "error"}>{message.text}</p>}
+    </div>
+  );
+}
+
+/** Everything saves as it's changed. Only the D2L address has a button, because Chrome may have to ask first. */
+export function SettingsTab({ visible }: { visible: boolean }) {
+  const { settings, updateSettings } = useApp();
+  return (
+    <div class="stack">
+      <div class="intro">
+        <h2>Settings</h2>
+        <p class="muted">Changes save as you make them.</p>
+      </div>
+      <ClaudeSection />
+      <PlannerSection />
+      <section class="section">
+        <h3>Appearance</h3>
+        <Segmented<Theme>
+          label="Theme"
+          value={settings.theme}
+          onChange={(theme) => void updateSettings({ theme })}
+          options={[
+            { id: "system", label: "Match device" },
+            { id: "light", label: "Light" },
+            { id: "dark", label: "Dark" },
+          ]}
+        />
+      </section>
+      <AddressSection />
+      <DataSection visible={visible} />
+    </div>
+  );
+}
+
+function ClaudeSection() {
+  const { settings, updateSettings } = useApp();
   const [showKey, setShowKey] = useState(false);
-  const [confirmWipe, setConfirmWipe] = useState(false);
-
-  // The theme saves on its own, outside the draft. Save reads it from here because it can change
-  // while Save waits on Chrome's permission prompt.
-  const savedTheme = useRef(settings.theme);
-  savedTheme.current = settings.theme;
-
-  useEffect(() => void loadUsage().then(setUsage), [msg]);
-
-  const p = draft.planner;
-  const setP = (patch: Partial<Settings["planner"]>) => setDraft({ ...draft, planner: { ...p, ...patch } });
-
-  async function save() {
-    setMsg(null);
-    let origin = draft.d2lOrigin.trim().replace(/\/+$/, "");
-    try {
-      origin = new URL(origin).origin;
-    } catch {
-      setMsg({ ok: false, text: "The D2L address should look like https://school.brightspace.com" });
-      return;
-    }
-    if (origin !== settings.d2lOrigin) {
-      const granted = await chrome.permissions.request({ origins: [origin + "/*"] });
-      if (!granted) {
-        setMsg({ ok: false, text: "Chrome needs permission to read that D2L site." });
-        return;
-      }
-    }
-    const next = { ...draft, apiKey: draft.apiKey.trim(), d2lOrigin: origin, theme: savedTheme.current };
-    await updateSettings(next);
-    setDraft(next);
-    if (origin !== settings.d2lOrigin) reloadCourses();
-    setMsg({ ok: true, text: "Saved." });
-  }
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<Message | null>(null);
 
   async function test() {
-    setMsg(null);
+    setTesting(true);
+    setResult(null);
     try {
-      await testApiKey({ ...draft, apiKey: draft.apiKey.trim() });
-      setMsg({ ok: true, text: "Your key works." });
+      await testApiKey(settings);
+      setResult({ ok: true, text: "Your key works." });
     } catch (e) {
-      setMsg({ ok: false, text: errorMessage(e) });
+      setResult({ ok: false, text: errorMessage(e) });
+    } finally {
+      setTesting(false);
     }
   }
 
   return (
-    <div class="stack">
-      <section class="card">
-        <h2>Claude</h2>
-        <label class="field">
-          <span>Use Claude with</span>
-          <select
-            value={draft.connection}
-            onChange={(e) => setDraft({ ...draft, connection: e.currentTarget.value as Settings["connection"] })}
-          >
-            <option value="plan">Your Claude plan (Pro or Max)</option>
-            <option value="apiKey">An Anthropic API key</option>
-          </select>
-        </label>
-        {draft.connection === "plan" ? (
-          <PlanConnection />
-        ) : (
-          <>
-            <label class="field">
-              <span>Anthropic API key</span>
-              <div class="row">
-                <input
-                  class="grow"
-                  type={(showKey ? "text" : "password") as "text"}
-                  autocomplete="off"
-                  spellcheck={false}
-                  value={draft.apiKey}
-                  placeholder="sk-ant-…"
-                  onInput={(e) => setDraft({ ...draft, apiKey: e.currentTarget.value })}
-                />
-                <button class="secondary" onClick={() => setShowKey(!showKey)}>
-                  {showKey ? "Hide" : "Show"}
-                </button>
-              </div>
-            </label>
-            <p class="small muted">
-              Create a key at{" "}
-              <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-                console.anthropic.com
-              </a>
-              . It's stored only in this browser and sent only to Anthropic.
-            </p>
-          </>
-        )}
-        <label class="field">
-          <span>Model</span>
-          <select value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.currentTarget.value as ModelId })}>
-            {(Object.keys(MODEL_LABELS) as ModelId[]).map((m) => (
-              <option key={m} value={m}>
-                {MODEL_LABELS[m]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {draft.connection === "apiKey" && (
-          <button class="secondary" disabled={!draft.apiKey.trim()} onClick={test}>
-            Test key
-          </button>
-        )}
-      </section>
+    <section class="section">
+      <h3>Claude</h3>
+      <label class="field">
+        <span>Use Claude with</span>
+        <select
+          value={settings.connection}
+          onChange={(e) => void updateSettings({ connection: e.currentTarget.value as Settings["connection"] })}
+        >
+          <option value="plan">Your Claude plan (Pro or Max)</option>
+          <option value="apiKey">An Anthropic API key</option>
+        </select>
+      </label>
+      {settings.connection === "plan" ? (
+        <PlanConnection />
+      ) : (
+        <>
+          <label class="field">
+            <span>Anthropic API key</span>
+            <input
+              type={(showKey ? "text" : "password") as "text"}
+              autocomplete="off"
+              spellcheck={false}
+              value={settings.apiKey}
+              placeholder="sk-ant-…"
+              onInput={(e) => {
+                setResult(null);
+                void updateSettings({ apiKey: e.currentTarget.value.trim() });
+              }}
+            />
+          </label>
+          <div class="row">
+            <button class="secondary" disabled={!settings.apiKey || testing} onClick={test}>
+              {testing ? "Testing…" : "Test key"}
+            </button>
+            <button class="quiet" aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>
+              {showKey ? "Hide key" : "Show key"}
+            </button>
+          </div>
+          <Result message={result} />
+          <p class="small muted">
+            Create a key at{" "}
+            <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
+              console.anthropic.com
+            </a>
+            . It's stored only in this browser and sent only to Anthropic.
+          </p>
+        </>
+      )}
+      <label class="field">
+        <span>Model</span>
+        <select value={settings.model} onChange={(e) => void updateSettings({ model: e.currentTarget.value as ModelId })}>
+          {(Object.keys(MODEL_LABELS) as ModelId[]).map((m) => (
+            <option key={m} value={m}>
+              {MODEL_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
+  );
+}
 
-      <section class="card">
-        <h2>Planner preferences</h2>
-        <div class="grid2">
-          <label class="field">
-            <span>Earliest start</span>
-            <input type="time" value={p.dayStart} onInput={(e) => setP({ dayStart: e.currentTarget.value })} />
-          </label>
-          <label class="field">
-            <span>Latest end</span>
-            <input type="time" value={p.dayEnd} onInput={(e) => setP({ dayEnd: e.currentTarget.value })} />
-          </label>
-          <label class="field">
-            <span>Hours per weekday</span>
-            <input
-              type="number"
-              min={0}
-              max={14}
-              step={0.5}
-              value={p.weekdayHours}
-              onInput={(e) => setP({ weekdayHours: Number(e.currentTarget.value) || 0 })}
-            />
-          </label>
-          <label class="field">
-            <span>Hours per weekend day</span>
-            <input
-              type="number"
-              min={0}
-              max={14}
-              step={0.5}
-              value={p.weekendHours}
-              onInput={(e) => setP({ weekendHours: Number(e.currentTarget.value) || 0 })}
-            />
-          </label>
-          <label class="field">
-            <span>Block length (min)</span>
-            <input
-              type="number"
-              min={15}
-              max={180}
-              step={5}
-              value={p.blockMinutes}
-              onInput={(e) => setP({ blockMinutes: Number(e.currentTarget.value) || 50 })}
-            />
-          </label>
-        </div>
+function PlannerSection() {
+  const { settings, updateSettings } = useApp();
+  const p = settings.planner;
+  const set = (patch: Partial<Settings["planner"]>) => void updateSettings({ planner: { ...p, ...patch } });
+  const time = (label: string, key: "dayStart" | "dayEnd") => (
+    <label class="field">
+      <span>{label}</span>
+      <input
+        type="time"
+        value={p[key]}
+        onInput={(e) => {
+          if (e.currentTarget.value) set({ [key]: e.currentTarget.value });
+        }}
+        onBlur={(e) => (e.currentTarget.value = p[key])} // A half-cleared time isn't saved, so don't leave it showing.
+      />
+    </label>
+  );
+  return (
+    <section class="section">
+      <h3>Study hours</h3>
+      <p class="muted small">The Planner fits your week around these.</p>
+      <div class="grid2">
+        {time("Earliest start", "dayStart")}
+        {time("Latest end", "dayEnd")}
+        <NumField label="Hours per weekday" max={14} step={0.5} value={p.weekdayHours} onInput={(weekdayHours) => set({ weekdayHours })} />
+        <NumField label="Hours per weekend day" max={14} step={0.5} value={p.weekendHours} onInput={(weekendHours) => set({ weekendHours })} />
+        <NumField label="Minutes per block" min={15} max={180} step={5} value={p.blockMinutes} onInput={(blockMinutes) => set({ blockMinutes })} />
+      </div>
+      <label class="field">
+        <span>Regular commitments</span>
+        <textarea
+          rows={3}
+          value={p.notes}
+          placeholder="e.g. Work Tue/Thu 5–9pm. Gym Mon/Wed/Fri 7–8am. No studying Sunday morning."
+          onInput={(e) => set({ notes: e.currentTarget.value })}
+        />
+      </label>
+    </section>
+  );
+}
+
+function AddressSection() {
+  const { settings, updateSettings } = useApp();
+  const [address, setAddress] = useState(settings.d2lOrigin);
+  const [result, setResult] = useState<Message | null>(null);
+  const changed = address.trim().replace(/\/+$/, "") !== settings.d2lOrigin;
+
+  async function save() {
+    let origin: string;
+    try {
+      origin = new URL(address.trim()).origin;
+      if (!origin.startsWith("https://")) throw new Error();
+    } catch {
+      setResult({ ok: false, text: "Enter the full address, like https://school.brightspace.com" });
+      return;
+    }
+    if (origin !== settings.d2lOrigin && !(await chrome.permissions.request({ origins: [origin + "/*"] }))) {
+      setResult({ ok: false, text: "Chrome needs your permission to read that site. Save the address again to allow it." });
+      return;
+    }
+    await updateSettings({ d2lOrigin: origin });
+    setAddress(origin);
+    setResult({ ok: true, text: "Address saved." });
+  }
+
+  return (
+    <section class="section">
+      <h3>D2L</h3>
+      <form
+        class="stack"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
         <label class="field">
-          <span>Regular commitments</span>
-          <textarea
-            rows={3}
-            value={p.notes}
-            placeholder="e.g. Work Tue/Thu 5–9pm. Gym Mon/Wed/Fri 7–8am. No studying Sunday morning."
-            onInput={(e) => setP({ notes: e.currentTarget.value })}
+          <span>Your school's Brightspace address</span>
+          <input
+            type="url"
+            value={address}
+            onInput={(e) => {
+              setAddress(e.currentTarget.value);
+              setResult(null);
+            }}
           />
         </label>
-      </section>
-
-      <section class="card">
-        <h2>D2L</h2>
-        <label class="field">
-          <span>Brightspace address</span>
-          <input type="url" value={draft.d2lOrigin} onInput={(e) => setDraft({ ...draft, d2lOrigin: e.currentTarget.value })} />
-        </label>
-      </section>
-
-      <div class="row sticky-save">
-        <button class="primary grow" onClick={save}>
-          Save settings
-        </button>
-      </div>
-      {msg && <p class={msg.ok ? "ok-text" : "error"}>{msg.text}</p>}
-
-      <section class="card">
-        <h2>Appearance</h2>
-        <label class="field">
-          <span>Theme</span>
-          <select
-            value={settings.theme}
-            onChange={(e) => updateSettings({ ...settings, theme: e.currentTarget.value as Theme })}
-          >
-            <option value="system">Match my device</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-      </section>
-
-      <section class="card">
-        <h2>Usage</h2>
-        {usage && (
-          <p>
-            {usage.requests} requests · {(usage.inputTokens / 1000).toFixed(0)}K in /{" "}
-            {(usage.outputTokens / 1000).toFixed(0)}K out · about <strong>${usage.costUsd.toFixed(2)}</strong>
-          </p>
+        {changed && (
+          <button type="submit" class="primary start">
+            Save address
+          </button>
         )}
-        <p class="small muted">
-          API key costs are estimated from list prices; your Anthropic console shows the exact bill. Requests on your
-          Claude plan count toward its usage limits and add $0 here.
-        </p>
+        <Result message={result} />
+      </form>
+    </section>
+  );
+}
+
+function DataSection({ visible }: { visible: boolean }) {
+  const { settings } = useApp();
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [result, setResult] = useState<Message | null>(null);
+
+  // The tab stays mounted, and requests are made elsewhere, so count again whenever it's shown.
+  useEffect(() => {
+    if (visible) void loadUsage().then(setUsage);
+  }, [visible]);
+
+  const thousands = (n: number) => `${Math.round(n / 1000).toLocaleString()}K`;
+  return (
+    <section class="section">
+      <h3>Usage and saved data</h3>
+      {usage && (
         <div class="row">
+          <p class="grow">
+            {usage.requests.toLocaleString()} request{usage.requests === 1 ? "" : "s"} to Claude
+            {(settings.connection === "apiKey" || usage.costUsd > 0) && (
+              <>
+                , about <strong>${usage.costUsd.toFixed(2)}</strong>
+              </>
+            )}
+            <span class="block small muted">
+              {thousands(usage.inputTokens)} tokens sent, {thousands(usage.outputTokens)} received
+            </span>
+          </p>
           <button
-            class="secondary"
+            class="quiet"
             onClick={async () => {
               await resetUsage();
               setUsage(await loadUsage());
             }}
           >
-            Reset counter
+            Reset
           </button>
-          {confirmWipe ? (
-            <>
-              <button
-                class="danger"
-                onClick={async () => {
-                  await clearAllData();
-                  setConfirmWipe(false);
-                  setMsg({ ok: true, text: "Deleted study sets, tutoring sessions, plans, syllabus notes and review history. Textbooks were kept; delete those in the Study tab." });
-                }}
-              >
-                Delete study sets, tutoring and plans
-              </button>
-              <button class="link" onClick={() => setConfirmWipe(false)}>
-                Keep them
-              </button>
-            </>
-          ) : (
-            <button class="secondary" onClick={() => setConfirmWipe(true)}>
-              Delete saved study data…
-            </button>
-          )}
         </div>
-      </section>
-    </div>
+      )}
+      <p class="small muted">
+        {settings.connection === "apiKey"
+          ? "Costs are estimated from list prices. Your Anthropic console shows the exact bill."
+          : "Requests count toward your Claude plan's usage limits."}
+      </p>
+      {confirming ? (
+        <div class="card" role="group" aria-label="Delete saved study data?">
+          <p>
+            <strong>Delete all saved study data?</strong> This removes study sets, tutoring sessions, plans, syllabus notes and
+            missed questions. Settings and textbooks stay.
+          </p>
+          <div class="row">
+            <button
+              class="danger"
+              onClick={async () => {
+                await clearAllData();
+                setUsage(await loadUsage());
+                setConfirming(false);
+                setResult({ ok: true, text: "Study data deleted. To remove textbooks too, delete them where you choose material." });
+              }}
+            >
+              Delete study data
+            </button>
+            <button class="secondary" onClick={() => setConfirming(false)}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          class="secondary start"
+          onClick={() => {
+            setResult(null);
+            setConfirming(true);
+          }}
+        >
+          Delete study data…
+        </button>
+      )}
+      <Result message={result} />
+    </section>
   );
 }

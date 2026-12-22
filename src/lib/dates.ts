@@ -34,6 +34,23 @@ export function localStamp(iso: string): string {
   return `${dayLabel(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A plan's date for people, e.g. "Mon, Dec 21". Text that isn't a date comes back as it is. */
+export function showDate(date: string, options: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" }): string {
+  const d = localDateTime(date, "00:00");
+  return isNaN(d.getTime()) ? date : d.toLocaleDateString(undefined, options);
+}
+
+/** A plan's times for people, e.g. "4:00 – 4:50 PM". Text that isn't a time comes back as it is. */
+export function showTime(start: string, end?: string): string {
+  const format = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+  const isTime = (t: string) => /^\d{1,2}:\d{2}$/.test(t);
+  if (!isTime(start) || (end !== undefined && !isTime(end))) return end === undefined ? start : `${start}–${end}`;
+  const at = (t: string) => localDateTime("2026-01-01", t);
+  // Out of order, a range would come out swapped or with dates.
+  if (end === undefined || at(end) <= at(start)) return [start, end].filter((t) => t !== undefined).map((t) => format.format(at(t))).join(" – ");
+  return format.formatRange(at(start), at(end));
+}
+
 /** Parses "YYYY-MM-DD" + "HH:MM" as a local Date. */
 export function localDateTime(date: string, time: string): Date {
   const [y, m, d] = date.split("-").map(Number);

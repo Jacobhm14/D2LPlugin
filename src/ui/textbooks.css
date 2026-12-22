@@ -1,14 +1,4 @@
-.textbook-list { margin-bottom: 8px; }
 .textbook-title { min-width: 0; overflow-wrap: anywhere; }
-
-/* The real file input covers the button, invisibly, so clicks, keyboard and drag-and-drop all work. */
-.file-button { position: relative; display: inline-block; cursor: pointer; }
-.file-button input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
-.file-button input::file-selector-button { cursor: inherit; }
-.file-button:hover:not(.disabled) { background: var(--bg); }
-.file-button:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-.file-button.disabled { opacity: 0.55; cursor: not-allowed; }
-
 .textbook-progress { gap: 6px; }
 .textbook-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
-.textbook-message { margin: 8px 0 0; }
+.textbook-messages:empty { display: none; }

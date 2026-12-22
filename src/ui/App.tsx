@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getPlanStatus } from "../lib/claude-code";
 import { D2LClient, parseContentUrl, type Course } from "../lib/d2l";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/storage";
@@ -18,6 +18,9 @@ const TABS: { id: TabId; label: string }[] = [
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
+  // Settings save on every change, so the next one can come before the last has rendered.
+  const latest = useRef<Settings | null>(null);
+  latest.current = settings;
   const [tab, setTab] = useState<TabId>("study");
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [coursesError, setCoursesError] = useState<string | null>(null);
@@ -79,9 +82,11 @@ export function App() {
 
   const ctx: AppCtx = {
     settings,
-    updateSettings: async (s) => {
-      await saveSettings(s);
-      setSettings(s);
+    updateSettings: async (patch) => {
+      const next = { ...latest.current!, ...patch };
+      latest.current = next;
+      setSettings(next);
+      await saveSettings(next);
     },
     d2l,
     courses,
@@ -95,13 +100,12 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       <div class="app">
-        <nav class="tabs" role="tablist">
+        <nav class="tabs" aria-label="Sections">
           {TABS.map((t) => (
             <button
               key={t.id}
-              role="tab"
-              aria-selected={tab === t.id}
-              class={tab === t.id ? "tab active" : "tab"}
+              class="tab"
+              aria-current={tab === t.id ? "page" : undefined}
               onClick={() => setTab(t.id)}
             >
               {t.label}
@@ -110,18 +114,18 @@ export function App() {
         </nav>
         <main class="content">
           {/* Keep tabs mounted so in-progress work survives switching. */}
-          <div hidden={tab !== "study"}>
+          <div class="page" hidden={tab !== "study"}>
             <StudyTab />
           </div>
-          <div hidden={tab !== "review"}>
+          <div class="page" hidden={tab !== "review"}>
             {/* Other tabs change what there is to review, so it has to know when it's opened. */}
             <ReviewTab visible={tab === "review"} />
           </div>
-          <div hidden={tab !== "planner"}>
+          <div class="page" hidden={tab !== "planner"}>
             <PlannerTab />
           </div>
-          <div hidden={tab !== "settings"}>
-            <SettingsTab />
+          <div class="page" hidden={tab !== "settings"}>
+            <SettingsTab visible={tab === "settings"} />
           </div>
         </main>
       </div>

@@ -14,7 +14,8 @@ import {
   type TutorSession,
 } from "../lib/tutor";
 import { errorMessage, useApp } from "./hooks";
-import { AddedList, BookPicker, OpenPagePicker, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
+import { ActionBar, BackButton, Icon, SavedRow } from "./parts";
+import { pickedHint, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
 import { TutorView } from "./TutorView";
 import "./tutor.css";
 
@@ -34,7 +35,7 @@ interface Props {
   workOn: MissedQuestion[] | null;
 }
 
-/** "Master a topic": the form that starts a tutoring session, the saved sessions, and the open conversation. */
+/** "Master a topic": the saved sessions, the form that starts a new one, and the open conversation. */
 export function TutorHome({ visible, missed, workOn }: Props) {
   const { d2l, settings, goTo } = useApp();
   const picker = useSourcePicker();
@@ -46,7 +47,10 @@ export function TutorHome({ visible, missed, workOn }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tutoring, setTutoring] = useState<TutorSession | null>(null);
-  const [sessions, setSessions] = useState<TutorSession[]>([]);
+  /** null while loading. */
+  const [sessions, setSessions] = useState<TutorSession[] | null>(null);
+  /** The form is open. Without saved sessions there is only the form. */
+  const [starting, setStarting] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const refreshSessions = () => listTutorSessions().then(setSessions);
@@ -55,9 +59,11 @@ export function TutorHome({ visible, missed, workOn }: Props) {
     if (visible) void refreshSessions();
   }, [visible]);
 
-  const showForm = () => {
+  const showSessions = () => {
     setTutoring(null);
+    setStarting(false);
     setNote(null);
+    setError(null);
     void refreshSessions();
   };
 
@@ -67,9 +73,9 @@ export function TutorHome({ visible, missed, workOn }: Props) {
   useEffect(() => {
     if (!workOn) return;
     moveFocus.current = true;
-    showForm();
+    showSessions();
+    setStarting(true);
     if (status) return; // The form still belongs to the session being prepared.
-    setError(null);
     setTopic("");
     setUseMisses(true);
   }, [workOn]);
@@ -107,6 +113,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
         ac.signal,
       );
       await refreshSessions();
+      setStarting(false);
       setTutoring(session);
     } catch (e) {
       if (!ac.signal.aborted) setError(errorMessage(e));
@@ -118,45 +125,64 @@ export function TutorHome({ visible, missed, workOn }: Props) {
 
   if (tutoring) {
     return (
-      <div>
-        <button class="link back" onClick={showForm}>
-          ← Back to tutoring sessions
-        </button>
+      <div class="page">
+        <BackButton onClick={showSessions}>Tutoring sessions</BackButton>
         {note && <p class="hint">{note}</p>}
         <TutorView session={tutoring} visible={visible} />
       </div>
     );
   }
+  if (!sessions) return null; // Which screen to show depends on them. Reading them takes a moment.
+
+  if (sessions.length > 0 && !starting && !status) {
+    return (
+      <div class="stack">
+        <button class="primary start" onClick={() => setStarting(true)}>
+          <Icon name="plus" />
+          Start a new topic
+        </button>
+        <ul class="list" aria-label="Tutoring sessions">
+          {sessions.map((s) => (
+            <SavedRow
+              key={s.id}
+              title={s.topic}
+              detail={s.courseName}
+              side={s.phase === "learning" ? `${overallProgress(s)}% to target` : PHASE_LABELS[s.phase]}
+              question={`Delete "${s.topic}" and its progress?`}
+              onOpen={() => setTutoring(s)}
+              onDelete={async () => {
+                await deleteTutorSession(s.id);
+                void refreshSessions();
+              }}
+            />
+          ))}
+        </ul>
+      </div>
+    );
+  }
 
   return (
-    <div class="stack">
-      <OpenPagePicker picker={picker} disabled={!!status} />
-
-      <section class="card">
+    <div class="page gap">
+      <div class="intro">
+        {sessions.length > 0 && !status && <BackButton onClick={showSessions}>Tutoring sessions</BackButton>}
         <h2 ref={heading} tabIndex={-1}>
-          Master a topic
+          Start a new topic
         </h2>
-        <p class="muted small mode-note">
-          A Socratic tutor finds your level, then teaches by asking one question at a time until you've mastered every part.
+        <p class="muted">A tutor finds your level, then teaches you by asking one question at a time.</p>
+      </div>
+      {presetNote && (
+        <p class="hint" role="status">
+          {presetNote}
         </p>
-        {presetNote && (
-          <p class="hint" role="status">
-            {presetNote}
-          </p>
-        )}
-        <SourcePicker picker={picker} disabled={!!status} />
-      </section>
-
-      <BookPicker picker={picker} disabled={!!status} />
+      )}
+      <SourcePicker picker={picker} disabled={!!status} />
 
       {(itemCount > 0 || status) && (
-        <section class="card">
-          <h3>
-            {status ? "Preparing your session" : `${itemCount} item${itemCount === 1 ? "" : "s"} selected`}
-          </h3>
-          <AddedList picker={picker} disabled={!!status} />
+        <section class="section" aria-label="Session options">
           <label class="field">
-            <span>Topic (optional)</span>
+            <span>
+              Topic <span class="optional">(optional)</span>
+            </span>
             <input type="text" value={topic} placeholder="e.g. buffer solutions" onInput={(e) => setTopic(e.currentTarget.value)} />
           </label>
           <label class="field">
@@ -167,53 +193,18 @@ export function TutorHome({ visible, missed, workOn }: Props) {
             </select>
           </label>
           {misses.length > 0 && (
-            <label class="check use-misses">
+            <label class="check">
               <input type="checkbox" checked={useMisses} disabled={!!status} onChange={() => setUseMisses(!useMisses)} />
               <span>{useMissesLabel(misses.length)}</span>
             </label>
           )}
-          {status ? (
-            <div class="row">
-              <span class="spinner" aria-hidden="true" />
-              <span class="muted grow">{status}</span>
-              <button class="secondary" onClick={() => abortRef.current?.abort()}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <>
-              {!course && <p class="hint">Choose a course above to save this under.</p>}
-              <button class="primary" disabled={!course || picker.readingPage} onClick={start}>
-                Start tutoring
-              </button>
-            </>
-          )}
         </section>
       )}
-      {error && (
-        <p class="error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {sessions.length > 0 && (
-        <section class="card">
-          <h3>Tutoring sessions</h3>
-          <ul class="list">
-            {sessions.map((s) => (
-              <SessionRow
-                key={s.id}
-                session={s}
-                onOpen={() => setTutoring(s)}
-                onDelete={async () => {
-                  await deleteTutorSession(s.id);
-                  void refreshSessions();
-                }}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
+      <ActionBar status={status} onCancel={() => abortRef.current?.abort()} error={error} hint={pickedHint(picker)}>
+        <button class="primary" disabled={!course || !itemCount || picker.readingPage} onClick={start}>
+          Start tutoring
+        </button>
+      </ActionBar>
     </div>
   );
 }
@@ -286,35 +277,4 @@ function usePreset(picker: Picker, workOn: MissedQuestion[] | null, busy: boolea
   return preset.hasAdded || flattenTopics(toc).some((t) => preset.topicIds.includes(t.id))
     ? `The files your missed questions in ${preset.courseName} came from are selected. Check them, then start below.`
     : `The files your missed questions in ${preset.courseName} came from are no longer known. Select the ones to work from.`;
-}
-
-function SessionRow({ session: s, onOpen, onDelete }: { session: TutorSession; onOpen: () => void; onDelete: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  if (confirming) {
-    return (
-      <li class="row">
-        <span class="grow">Delete "{s.topic}" and its progress?</span>
-        <button class="secondary" onClick={() => setConfirming(false)}>
-          Keep
-        </button>
-        <button class="danger" onClick={onDelete}>
-          Delete
-        </button>
-      </li>
-    );
-  }
-  return (
-    <li class="row">
-      <button class="link grow left" onClick={onOpen}>
-        <strong>{s.topic}</strong>
-        <span class="muted small block">
-          {s.courseName} · {PHASE_LABELS[s.phase]}
-          {s.phase === "learning" && ` · ${overallProgress(s)}% to target`}
-        </span>
-      </button>
-      <button class="icon" title="Delete tutoring session" aria-label={`Delete ${s.topic}`} onClick={() => setConfirming(true)}>
-        ×
-      </button>
-    </li>
-  );
 }

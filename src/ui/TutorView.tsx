@@ -16,6 +16,7 @@ import {
 } from "../lib/tutor";
 import { errorMessage, useApp } from "./hooks";
 import { Markdown } from "./markdown";
+import { MadeFrom, Working } from "./parts";
 import { SkillMap } from "./SkillMap";
 import "./tutor.css";
 
@@ -146,14 +147,11 @@ function Tutor(props: Props) {
   const pickFocus = s.phase === "learning" && !working ? (subskillId: string) => send({ type: "focus", subskillId }) : undefined;
 
   return (
-    <div class="tutor stack" ref={root}>
-      <header>
-        <h2>{s.topic}</h2>
-        <p class="muted small">
-          {s.courseName} · from {s.sourceTitles.join(", ")}
-        </p>
+    <div class="tutor page gap" ref={root}>
+      <div>
+        <MadeFrom title={s.topic} courseName={s.courseName} sources={s.sourceTitles} />
         {s.unusableSources.length > 0 && <p class="muted small">Nothing usable in: {s.unusableSources.join(", ")}</p>}
-      </header>
+      </div>
       <SkillMap session={s} visible={props.visible} open={mapOpen} onToggle={() => setMapOpen(!mapOpen)} onPickFocus={pickFocus} />
       <div class="talk" role="log" aria-label="Conversation with your tutor">
         {entries.map((e, i) => (
@@ -231,7 +229,7 @@ function Composer({ session: s, text, onType, working, failure, send }: Composer
 
   return (
     <form
-      class="composer"
+      class="action-bar"
       onSubmit={(e) => {
         e.preventDefault();
         answer();
@@ -243,17 +241,17 @@ function Composer({ session: s, text, onType, working, failure, send }: Composer
             {failure.message} {failure.action.type === "answer" ? "Your answer is still here." : "Nothing was lost."}
           </span>
           {failure.needsSetup && (
-            <button type="button" class="link" onClick={() => goTo("settings")}>
+            <button type="button" class="quiet" onClick={() => goTo("settings")}>
               Open Settings
             </button>
           )}
-          <button type="button" class="link" onClick={retry}>
+          <button type="button" class="quiet" onClick={retry}>
             Try again
           </button>
         </div>
       )}
       <label class="small" for={id}>
-        <strong>Your answer</strong> <span class="muted">Enter sends, Shift+Enter adds a line</span>
+        <strong>Your answer</strong> <span class="muted">(Shift+Enter for a new line)</span>
       </label>
       <textarea
         id={id}
@@ -268,31 +266,25 @@ function Composer({ session: s, text, onType, working, failure, send }: Composer
         }}
       />
       {working ? (
-        <div class="row composer-actions" role="status">
-          <span class="spinner" aria-hidden="true" />
-          <span class="muted small grow">{sending ? "Your tutor is checking your answer…" : "Your tutor is thinking…"}</span>
-          <button type="button" class="secondary small" onClick={working.cancel}>
-            Cancel
-          </button>
-        </div>
+        <Working status={sending ? "Your tutor is checking your answer…" : "Your tutor is thinking…"} onCancel={working.cancel} />
       ) : (
         <div class="row composer-actions">
-          <button type="submit" class="primary small" disabled={!text.trim()}>
+          <button type="submit" class="primary" disabled={!text.trim()}>
             Send answer
           </button>
           {canAdjustDifficulty(s) && (
             <>
-              <button type="button" class="secondary small" title="Ask me a harder question" onClick={() => send({ type: "harder" })}>
+              <button type="button" class="quiet" title="Ask me a harder question" onClick={() => send({ type: "harder" })}>
                 Harder
               </button>
-              <button type="button" class="secondary small" title="Ask me an easier question" onClick={() => send({ type: "easier" })}>
+              <button type="button" class="quiet" title="Ask me an easier question" onClick={() => send({ type: "easier" })}>
                 Easier
               </button>
             </>
           )}
           <button
             type="button"
-            class="secondary small"
+            class="quiet"
             title={
               s.phase === "final"
                 ? "Shows the answer. It counts as a miss in the final assessment."
@@ -311,7 +303,7 @@ function Composer({ session: s, text, onType, working, failure, send }: Composer
 function Mastered({ session: s }: { session: TutorSession }) {
   const weak = weakestAreas(s);
   return (
-    <section class="card">
+    <section class="section">
       <h3>Weakest areas</h3>
       {weak.length === 0 && <p class="muted">None. You didn't miss a question in this session.</p>}
       {weak.length > 0 && <p class="small muted">You passed these, but they took the most tries. Review them first, and the wrong ideas listed under them.</p>}

@@ -5,6 +5,7 @@ import { getRegeneration, regenerateQuestions, watchRegenerations } from "../lib
 import { DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
 import { useApp } from "./hooks";
 import { NumField } from "./NumField";
+import { Working } from "./parts";
 
 const DEFAULT_COUNT: Record<QuestionSection, number> = { quiz: 10, written: 3 };
 
@@ -74,27 +75,19 @@ export function RegeneratePanel({ saved, section }: { saved: SavedSet; section: 
     <div ref={box} tabIndex={-1} class="stack" style={{ outline: "none" }}>
       {!existing && <p class="muted">{section === "quiz" ? "No quiz questions in this set." : "No written questions in this set."}</p>}
       {request?.status ? (
-        <div class="row">
-          <span class="spinner" aria-hidden="true" />
-          <span class="muted grow" role="status">
-            {request.status}
-          </span>
-          <button
-            class="secondary"
-            onClick={() => {
-              // Back to the form, with the same choices.
-              setDifficulty(request.options.difficulty);
-              setCount(request.options.count);
-              request.cancel();
-              show(true);
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        <Working
+          status={request.status}
+          onCancel={() => {
+            // Back to the form, with the same choices.
+            setDifficulty(request.options.difficulty);
+            setCount(request.options.count);
+            request.cancel();
+            show(true);
+          }}
+        />
       ) : open || failed ? (
         <section class="card">
-          <h3>{existing ? "Regenerate questions" : "Generate questions"}</h3>
+          <h3>{existing ? "Replace these questions" : "Add questions"}</h3>
           {failed && (
             <p class="error" role="alert">
               {failed.error} {existing > 0 && "Your current questions haven't changed."}
@@ -122,7 +115,7 @@ export function RegeneratePanel({ saved, section }: { saved: SavedSet; section: 
           )}
           <div class="row">
             <button class="primary" onClick={start}>
-              {failed ? "Try again" : existing ? "Replace questions" : "Generate questions"}
+              {failed ? "Try again" : existing ? "Replace questions" : "Add questions"}
             </button>
             <button class="secondary" onClick={close}>
               {existing ? "Keep these" : "Not now"}
@@ -137,8 +130,8 @@ export function RegeneratePanel({ saved, section }: { saved: SavedSet; section: 
             </p>
           )}
           <div>
-            <button class={existing ? "link small" : "primary"} onClick={() => show(true)}>
-              {existing ? "Regenerate questions" : "Generate questions"}
+            <button class={existing ? "quiet" : "primary"} onClick={() => show(true)}>
+              {existing ? "Replace these questions" : "Add questions"}
             </button>
           </div>
         </>

@@ -1,51 +1,48 @@
-import { useState } from "preact/hooks";
 import type { Course } from "../lib/d2l";
 import { currentCourses, useApp } from "./hooks";
 
 export function CourseSelect({ value, onChange }: { value: Course | null; onChange: (c: Course | null) => void }) {
-  const { courses, coursesError, reloadCourses, settings } = useApp();
-  const [showAll, setShowAll] = useState(false);
+  const { courses } = useApp();
+  if (!courses) return <CoursesPending />;
 
-  if (coursesError) {
-    return (
-      <div class="error">
-        <p>{coursesError}</p>
-        <p class="small">
-          Open <a href={settings.d2lOrigin + "/d2l/home"} target="_blank" rel="noreferrer">D2L</a> in a tab and sign in,
-          then{" "}
-          <button class="link" onClick={reloadCourses}>
-            try again
-          </button>
-          .
-        </p>
-      </div>
-    );
-  }
-  if (!courses) return <p class="muted">Loading your courses…</p>;
-
-  const list = showAll ? [...courses].sort((a, b) => a.name.localeCompare(b.name)) : currentCourses(courses);
-  // Missed questions can lead back to a past course, which would otherwise show as blank.
-  if (value && !list.some((c) => c.id === value.id)) list.push(value);
+  const current = currentCourses(courses);
+  const others = courses.filter((c) => !current.includes(c)).sort((a, b) => a.name.localeCompare(b.name));
+  const options = (list: Course[]) =>
+    list.map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.name}
+      </option>
+    ));
   return (
-    <div>
-      <label class="field">
-        <span>Course</span>
-        <select
-          value={value?.id ?? ""}
-          onChange={(e) => onChange(courses.find((c) => c.id === Number(e.currentTarget.value)) ?? null)}
-        >
-          <option value="">Choose a course</option>
-          {list.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label class="check small">
-        <input type="checkbox" checked={showAll} onChange={() => setShowAll(!showAll)} />
-        Show past courses
-      </label>
+    <label class="field">
+      <span>Course</span>
+      <select
+        value={value?.id ?? ""}
+        onChange={(e) => onChange(courses.find((c) => c.id === Number(e.currentTarget.value)) ?? null)}
+      >
+        <option value="">Choose a course</option>
+        {current.length > 0 && <optgroup label="This term">{options(current)}</optgroup>}
+        {others.length > 0 && <optgroup label="Past and other courses">{options(others)}</optgroup>}
+      </select>
+    </label>
+  );
+}
+
+/** Shown while there's no course list yet, or instead of it when D2L couldn't be read. */
+export function CoursesPending() {
+  const { coursesError, reloadCourses, settings } = useApp();
+  if (!coursesError) return <p class="muted">Loading your courses…</p>;
+  return (
+    <div class="stack" role="alert">
+      <p class="error">{coursesError}</p>
+      <div class="row">
+        <a href={settings.d2lOrigin + "/d2l/home"} target="_blank" rel="noreferrer">
+          Open D2L to sign in
+        </a>
+        <button class="secondary" onClick={reloadCourses}>
+          Try again
+        </button>
+      </div>
     </div>
   );
 }

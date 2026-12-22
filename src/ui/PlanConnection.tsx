@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { getPlanStatus, openPlanSignIn, PlanSetupError, type PlanStatus } from "../lib/claude-code";
 import { errorMessage } from "./hooks";
+import { Icon } from "./parts";
 
 type State = { status: PlanStatus } | { needs: PlanSetupError["needs"] } | { error: string } | null;
 
@@ -41,7 +42,10 @@ export function PlanConnection() {
     const { authMethod, plan } = state.status;
     body =
       authMethod === "claude.ai" ? (
-        <p class="ok-text">Connected to your Claude {plan ? plan[0].toUpperCase() + plan.slice(1) : ""} plan.</p>
+        <p class="confirmed">
+          <Icon name="check" />
+          Connected to your Claude {plan ? plan[0].toUpperCase() + plan.slice(1) : ""} plan
+        </p>
       ) : (
         <p class="error">
           Claude Code is signed in, but not with a Claude plan, so requests may be billed separately. To switch, run{" "}
@@ -51,7 +55,7 @@ export function PlanConnection() {
   } else if (state.needs === "helper") {
     body = (
       <>
-        <p class="small">To connect your plan, open a terminal in this extension's project folder and run:</p>
+        <p>Claude isn't connected yet. Open a terminal in this extension's project folder and run:</p>
         <div class="row">
           <code class="command grow">{command}</code>
           <button
@@ -68,7 +72,7 @@ export function PlanConnection() {
     );
   } else if (state.needs === "claude-code") {
     body = (
-      <p class="small">
+      <p>
         Your plan is used through Claude Code, which isn't installed yet.{" "}
         <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">
           Install Claude Code
@@ -79,12 +83,12 @@ export function PlanConnection() {
   } else {
     body = (
       <>
-        <p class="small">
+        <p>
           {signInOpened
             ? "Finish signing in with the window that opened, then check again."
             : "Sign in with the Claude account that has your plan. Claude Code handles the sign-in; this extension never sees it."}
         </p>
-        <button class="primary" onClick={signIn}>
+        <button class="primary start" onClick={signIn}>
           Sign in to Claude
         </button>
       </>
@@ -92,9 +96,9 @@ export function PlanConnection() {
   }
 
   return (
-    <div class="stack plan-connection">
+    <div class="stack">
       {body}
-      <button class="secondary" disabled={!state} onClick={check}>
+      <button class="secondary start" disabled={!state} onClick={check}>
         Check connection
       </button>
     </div>
