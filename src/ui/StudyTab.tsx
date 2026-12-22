@@ -3,6 +3,7 @@ import { generateStudySet } from "../lib/claude";
 import { deleteSet, listSets, newId, saveAdded, saveSet, type SavedSet } from "../lib/library";
 import { getRegeneration, watchRegenerations } from "../lib/regenerate";
 import { readSources } from "../lib/sources";
+import { useCourseFilter } from "./CourseFilter";
 import { DIFFICULTY_NAMES, DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
 import { errorMessage, useApp } from "./hooks";
 import { NumField } from "./NumField";
@@ -27,6 +28,7 @@ export function StudyTab() {
   // The open set is looked up in the list, so both show new questions once the list is read again.
   const [activeId, setActiveId] = useState<string | null>(null);
   const active = saved.find((s) => s.id === activeId);
+  const filter = useCourseFilter(saved);
   const abortRef = useRef<AbortController | null>(null);
 
   const refreshSaved = () => listSets().then(setSaved);
@@ -70,6 +72,7 @@ export function StudyTab() {
       await saveAdded(rec.id, added).catch(() => {});
       await saveSet(rec);
       await refreshSaved();
+      filter.showAll(); // Otherwise the new set could be missing from the list.
       setPart("saved"); // Where the set is found from now on, and where Back leads.
       setActiveId(rec.id);
     } catch (e) {
@@ -150,27 +153,30 @@ export function StudyTab() {
 
       {part === "saved" &&
         (saved.length ? (
-          <ul class="list">
-            {saved.map((s) => (
-              <SavedRow
-                key={s.id}
-                title={s.set.title}
-                detail={s.courseName}
-                side={new Date(s.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                question={`Delete "${s.set.title}"?`}
-                onOpen={() => {
-                  setNote(null);
-                  setActiveId(s.id);
-                }}
-                onDelete={async () => {
-                  getRegeneration(s.id, "quiz")?.cancel();
-                  getRegeneration(s.id, "written")?.cancel();
-                  await deleteSet(s.id);
-                  void refreshSaved();
-                }}
-              />
-            ))}
-          </ul>
+          <div class="stack">
+            {filter.picker}
+            <ul class="list">
+              {filter.shown.map((s) => (
+                <SavedRow
+                  key={s.id}
+                  title={s.set.title}
+                  detail={s.courseName}
+                  side={new Date(s.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  question={`Delete "${s.set.title}"?`}
+                  onOpen={() => {
+                    setNote(null);
+                    setActiveId(s.id);
+                  }}
+                  onDelete={async () => {
+                    getRegeneration(s.id, "quiz")?.cancel();
+                    getRegeneration(s.id, "written")?.cancel();
+                    await deleteSet(s.id);
+                    void refreshSaved();
+                  }}
+                />
+              ))}
+            </ul>
+          </div>
         ) : (
           <section class="empty">
             <h2>No study sets yet</h2>

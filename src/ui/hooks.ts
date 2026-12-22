@@ -20,7 +20,7 @@ export interface AppCtx {
   goTo: (tab: TabId, settingsPart?: SettingsPart) => void;
 }
 
-export type TabId = "study" | "planner" | "review" | "settings";
+export type TabId = "study" | "planner" | "tutor" | "settings";
 export type SettingsPart = "general" | "memory";
 
 export const Ctx = createContext<AppCtx | null>(null);

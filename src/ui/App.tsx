@@ -4,14 +4,14 @@ import { D2LClient, parseContentUrl, type Course } from "../lib/d2l";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/storage";
 import { Ctx, errorMessage, type AppCtx, type SettingsPart, type TabId } from "./hooks";
 import { PlannerTab } from "./PlannerTab";
-import { ReviewTab } from "./ReviewTab";
 import { SettingsTab } from "./SettingsTab";
 import { StudyTab } from "./StudyTab";
+import { TutorTab } from "./TutorTab";
 import { followTheme } from "./theme";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "study", label: "Study" },
-  { id: "review", label: "Review" },
+  { id: "tutor", label: "Tutor" },
   { id: "planner", label: "Planner" },
   { id: "settings", label: "Settings" },
 ];
@@ -121,9 +121,9 @@ export function App() {
           <div class="page" hidden={tab !== "study"}>
             <StudyTab />
           </div>
-          <div class="page" hidden={tab !== "review"}>
-            {/* Other tabs change what there is to review, so it has to know when it's opened. */}
-            <ReviewTab visible={tab === "review"} />
+          <div class="page" hidden={tab !== "tutor"}>
+            {/* Other tabs add missed questions, so it has to know when it's opened. */}
+            <TutorTab visible={tab === "tutor"} />
           </div>
           <div class="page" hidden={tab !== "planner"}>
             <PlannerTab />

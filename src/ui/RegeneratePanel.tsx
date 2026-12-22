@@ -110,7 +110,7 @@ export function RegeneratePanel({ saved, section }: { saved: SavedSet; section: 
           {existing > 0 && (
             <p class="muted small">
               This replaces the {existing} question{existing > 1 ? "s" : ""} here and your progress on them.
-              {section === "quiz" && " Questions you missed stay in Review."}
+              {section === "quiz" && " Questions you missed stay in the Tutor tab."}
             </p>
           )}
           <div class="row">

@@ -7,7 +7,7 @@ import { TutorHome } from "./TutorHome";
 
 type Part = "missed" | "tutor";
 
-export function ReviewTab({ visible }: { visible: boolean }) {
+export function TutorTab({ visible }: { visible: boolean }) {
   const [part, setPart] = useState<Part>("missed");
   const [missed, setMissed] = useState<MissedQuestion[] | null>(null);
   const [workOn, setWorkOn] = useState<MissedQuestion[] | null>(null);
@@ -25,7 +25,7 @@ export function ReviewTab({ visible }: { visible: boolean }) {
   return (
     <div class="page gap">
       <Segmented
-        label="Review"
+        label="Tutor"
         value={part}
         onChange={setPart}
         options={[
