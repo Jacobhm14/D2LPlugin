@@ -21,6 +21,7 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "preact": "^11.3.0",
     "zod": "^4.6.7"
   },

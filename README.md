@@ -2,7 +2,7 @@
 
 A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set up for Kennesaw State, `kennesaw.view.usg.edu`). It uses Claude to:
 
-- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. Missed quiz questions go to a **Review** tab for later.
+- **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. Or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic. Add your textbook PDFs and Claude checks the material against them, with page references. Missed quiz questions go to a **Review** tab for later.
 - **Plan:** read each course's syllabus plus D2L due dates and calendar events, then build a weekly study plan around your hours and commitments. Export it as an `.ics` file for Outlook.
 
 It reads D2L using your existing login, so you don't need an API key from your school. Claude runs on your own Claude plan (Pro or Max) through [Claude Code](https://code.claude.com/docs/en/setup) on your computer, so you don't need an Anthropic API key either.
@@ -30,10 +30,12 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 ## Using it
 
 - **Study tab:** choose a course, expand modules and tick the files you want. If you're viewing a topic in D2L, it's preselected. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
+  - **Textbooks:** click **Add textbook PDF** to add books to a course. The PDF's text is stored in this browser, and only the pages that match your selected files are sent to Claude (up to about 30,000 tokens per study set or tutoring session). The PDF needs selectable text; scans have to go through OCR first. If a PDF has no printed page numbers, citations say "PDF p. N".
+  - **Master a topic:** pick files, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
-- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, and a usage counter.
+- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, light or dark theme, and a usage counter.
 
 ## Supported files
 
@@ -63,6 +65,8 @@ Code layout:
 | `src/lib/claude.ts` | Claude calls with structured outputs: study sets, grading, syllabus digests, weekly plans |
 | `src/lib/claude-code.ts` | Sends requests to Claude Code through the helper, so they use your Claude plan |
 | `native/*` | The helper Chrome starts to run Claude Code, and its installer (`npm run connect`) |
+| `src/lib/tutor.ts` | The Socratic tutor: prompts, and the rules that decide levels and phases |
+| `src/lib/textbooks.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), page search and PDF text extraction |
 | `src/lib/ics.ts` | Outlook/iCalendar export |
 | `src/ui/*` | Side panel UI (Preact) |
 

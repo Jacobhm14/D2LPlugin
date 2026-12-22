@@ -1,0 +1,61 @@
+/* Master a topic: skill map and conversation */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.tutor header p { margin: 0; }
+.tutor header p, .said { overflow-wrap: anywhere; }
+
+.skill-map {
+  position: sticky; top: calc(var(--tutor-top, 0px) + 8px); z-index: 1; padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 0 0 9px var(--bg); /* Hides the conversation passing behind the gap and corners. */
+}
+.map-strip { display: flex; align-items: baseline; gap: 12px; }
+.map-strip button { flex: none; }
+.map-now { flex: 1; min-width: 0; margin: 0; }
+.map-overall { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.map-percent { font-variant-numeric: tabular-nums; }
+.overall-bar { flex: 1; height: 8px; border: 1px solid var(--muted); border-radius: 4px; overflow: hidden; }
+.overall-bar > div { height: 100%; background: var(--accent); transition: width 240ms ease-out; }
+/* Scrolls on its own so the conversation keeps some room even in a short panel. */
+.map-body { max-height: 40vh; overflow-y: auto; margin: 8px -12px -8px; padding: 0 12px 8px; border-top: 1px solid var(--line); }
+.map-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.map-note { margin: 8px 0 0; }
+
+.phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; list-style: none; margin: 8px 0; padding: 0; color: var(--muted); line-height: 1.3; }
+.phases li { padding-top: 4px; border-top: 3px solid var(--line); }
+.phases .done { border-top-color: var(--accent); }
+.phases .now { border-top-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+.skill-head { display: flex; align-items: baseline; gap: 8px; }
+.skill-name { flex: 1; min-width: 0; }
+.skill.focus .skill-name { font-weight: 600; }
+.skill-head .badge { flex: none; }
+.skill-level { display: flex; align-items: center; gap: 12px; }
+.skill-change { font-weight: 600; white-space: nowrap; }
+.level-meter { display: flex; gap: 2px; flex: none; width: clamp(72px, 26vw, 112px); }
+.level-meter span { position: relative; flex: 1; height: 8px; border: 1px solid var(--muted); transition: background-color 240ms ease-out; }
+.level-meter span:first-child { border-radius: 4px 0 0 4px; }
+.level-meter span:last-child { border-radius: 0 4px 4px 0; }
+.level-meter .on { background: var(--accent); border-color: var(--accent); }
+.level-meter.unplaced span { border-style: dashed; }
+.level-meter .target::after { content: ""; position: absolute; right: -3px; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+
+.talk { display: flex; flex-direction: column; gap: 12px; }
+.said { margin: 0; }
+.said .md > :last-child { margin-bottom: 0; }
+.said .md + .tutor-question { margin-top: 8px; }
+.tutor-question { font-weight: 600; }
+.said.student {
+  align-self: flex-end; max-width: 88%; padding: 8px 12px; white-space: pre-wrap;
+  background: var(--accent-soft); border-radius: var(--radius);
+}
+.said.action { text-align: right; }
+.said.event { padding: 4px 0 4px 12px; border-left: 3px solid var(--accent); }
+
+.composer { position: sticky; bottom: 0; padding: 8px 0; background: var(--bg); border-top: 1px solid var(--line); }
+.composer label { display: block; margin-bottom: 4px; }
+.composer textarea { display: block; }
+.composer-actions { min-height: 32px; }
+.composer-actions button { padding: 6px 10px; }
+.composer .row[role="alert"] { margin-bottom: 8px; }

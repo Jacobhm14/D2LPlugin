@@ -1,6 +1,14 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { MODEL_LABELS, testApiKey } from "../lib/claude";
-import { clearAllData, loadUsage, resetUsage, type ModelId, type Settings, type Usage } from "../lib/storage";
+import {
+  clearAllData,
+  loadUsage,
+  resetUsage,
+  type ModelId,
+  type Settings,
+  type Theme,
+  type Usage,
+} from "../lib/storage";
 import { errorMessage, useApp } from "./hooks";
 import { PlanConnection } from "./PlanConnection";
 
@@ -12,7 +20,11 @@ export function SettingsTab() {
   const [showKey, setShowKey] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
 
-  useEffect(() => setDraft(settings), [settings]);
+  // The theme saves on its own, outside the draft. Save reads it from here because it can change
+  // while Save waits on Chrome's permission prompt.
+  const savedTheme = useRef(settings.theme);
+  savedTheme.current = settings.theme;
+
   useEffect(() => void loadUsage().then(setUsage), [msg]);
 
   const p = draft.planner;
@@ -34,8 +46,9 @@ export function SettingsTab() {
         return;
       }
     }
-    const next = { ...draft, apiKey: draft.apiKey.trim(), d2lOrigin: origin };
+    const next = { ...draft, apiKey: draft.apiKey.trim(), d2lOrigin: origin, theme: savedTheme.current };
     await updateSettings(next);
+    setDraft(next);
     if (origin !== settings.d2lOrigin) reloadCourses();
     setMsg({ ok: true, text: "Saved." });
   }
@@ -183,6 +196,21 @@ export function SettingsTab() {
       {msg && <p class={msg.ok ? "ok-text" : "error"}>{msg.text}</p>}
 
       <section class="card">
+        <h2>Appearance</h2>
+        <label class="field">
+          <span>Theme</span>
+          <select
+            value={settings.theme}
+            onChange={(e) => updateSettings({ ...settings, theme: e.currentTarget.value as Theme })}
+          >
+            <option value="system">Match my device</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="card">
         <h2>Usage</h2>
         {usage && (
           <p>
@@ -211,10 +239,10 @@ export function SettingsTab() {
                 onClick={async () => {
                   await clearAllData();
                   setConfirmWipe(false);
-                  setMsg({ ok: true, text: "Deleted saved study sets, plans, syllabus notes and review history." });
+                  setMsg({ ok: true, text: "Deleted study sets, tutoring sessions, plans, syllabus notes and review history. Textbooks were kept; delete those in the Study tab." });
                 }}
               >
-                Delete all study sets and plans
+                Delete study sets, tutoring and plans
               </button>
               <button class="link" onClick={() => setConfirmWipe(false)}>
                 Keep them

@@ -35,7 +35,7 @@ function client(settings: Settings): Anthropic {
   return new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
 }
 
-interface CallOptions<S extends z.ZodType> {
+export interface CallOptions<S extends z.ZodType> {
   system: string;
   content: SourceBlock[];
   schema: S;
@@ -51,7 +51,8 @@ export function claudeCallsInFlight(): number {
   return inFlight;
 }
 
-async function structuredCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
+/** One Claude request whose answer is parsed against a schema, on the plan or API key from Settings. */
+export async function structuredCall<S extends z.ZodType>(settings: Settings, opts: CallOptions<S>): Promise<z.infer<S>> {
   inFlight++;
   try {
     return await (settings.connection === "plan" ? planCall(settings, opts) : apiCall(settings, opts));
@@ -124,7 +125,7 @@ async function apiCall<S extends z.ZodType>(settings: Settings, opts: CallOption
   return msg.parsed_output as z.infer<S>;
 }
 
-function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
+export function sourcesToContent(sources: ExtractedSource[]): SourceBlock[] {
   return sources.flatMap((s) => s.blocks);
 }
 
@@ -139,7 +140,9 @@ export interface StudyOptions {
 
 const STUDY_SYSTEM = `You are a study coach for a university student. You turn their own course materials into study material.
 
-Ground everything in the provided materials. If you add a fact that is not in them, mark it "(beyond the material)". Prefer questions that test understanding, application and connections between ideas over trivia such as page numbers or who said what. Spread questions across the whole material, not just the start. Mix difficulty. Multiple-choice distractors should be plausible misconceptions, never joke answers, and the correct option's position should vary. Keep flashcards atomic: one idea per card. Use plain Markdown in the summary; use LaTeX-free notation for math (e.g. x^2, sqrt(x)).`;
+Ground everything in the provided materials. If you add a fact that is not in them, mark it "(beyond the material)". Prefer questions that test understanding, application and connections between ideas over trivia such as page numbers or who said what. Spread questions across the whole material, not just the start. Mix difficulty. Multiple-choice distractors should be plausible misconceptions, never joke answers, and the correct option's position should vary. Keep flashcards atomic: one idea per card. Use plain Markdown in the summary: headings, lists, bold, italic and inline code only, no tables, horizontal rules or code blocks. Use LaTeX-free notation for math (e.g. x^2, sqrt(x)).
+
+Sometimes excerpts from the student's own textbook are included, labelled with page numbers. The course materials decide what is in scope; use the textbook to check facts, fill in explanations the slides leave out, and sharpen definitions, not to add topics the course doesn't cover. Where it adds something, cite it by copying the page heading exactly, such as "(Title, p. 214)" or "(Title, PDF p. 214)"; never use a page number that isn't in a heading. If the textbook and the course materials disagree, follow the course materials and point out the difference in the summary.`;
 
 export async function generateStudySet(
   settings: Settings,
@@ -147,9 +150,11 @@ export async function generateStudySet(
   sources: ExtractedSource[],
   opts: StudyOptions,
   signal?: AbortSignal,
+  /** Excerpts from the student's textbooks that match the materials. */
+  textbook?: ExtractedSource | null,
 ): Promise<StudySet> {
   const request = `Course: ${courseName}
-Materials: ${sources.map((s) => `"${s.title}"`).join(", ")}
+Materials: ${sources.map((s) => `"${s.title}"`).join(", ")}${textbook ? `\nTextbook excerpts: "${textbook.title}"` : ""}
 
 Create a study set with:
 - a study summary
@@ -160,7 +165,7 @@ Create a study set with:
 ${opts.focus.trim() ? `\nFocus on: ${opts.focus.trim()}` : ""}`;
   return structuredCall(settings, {
     system: STUDY_SYSTEM,
-    content: [...sourcesToContent(sources), { type: "text", text: request }],
+    content: [...sourcesToContent(textbook ? [...sources, textbook] : sources), { type: "text", text: request }],
     schema: StudySetSchema,
     effort: "medium",
     signal,

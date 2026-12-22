@@ -55,7 +55,7 @@ export function Markdown({ text }: { text: string }) {
       if (list && list.ordered !== ordered) flushList();
       if (!list) list = { ordered, items: [] };
       list.items.push((ul ?? ol)![1]);
-    } else if (!line.trim()) {
+    } else if (!line.trim() || /^\s*([-*_])\1{2,}$/.test(line)) {
       flushPara();
       flushList();
     } else {

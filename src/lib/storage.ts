@@ -2,6 +2,9 @@
 
 export type ModelId = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
 
+/** "system" follows the device's light or dark mode. */
+export type Theme = "system" | "light" | "dark";
+
 export interface PlannerPrefs {
   /** Earliest time a study block may start, "HH:MM" (24h). */
   dayStart: string;
@@ -23,6 +26,7 @@ export interface Settings {
   model: ModelId;
   /** Brightspace origin, e.g. https://kennesaw.view.usg.edu */
   d2lOrigin: string;
+  theme: Theme;
   planner: PlannerPrefs;
 }
 
@@ -31,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: "",
   model: "claude-opus-5-5",
   d2lOrigin: "https://kennesaw.view.usg.edu",
+  theme: "system",
   planner: {
     dayStart: "09:00",
     dayEnd: "22:00",

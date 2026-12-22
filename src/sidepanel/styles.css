@@ -15,25 +15,29 @@
   --mid-soft: #fdf3e1;
   --radius: 8px;
   --fast: 120ms;
-  color-scheme: light dark;
+  color-scheme: light;
 }
+/* src/ui/theme.ts sets data-theme from the setting and the device. */
+:root[data-theme="dark"] {
+  --bg: #161615;
+  --surface: #1f1f1d;
+  --ink: #ecebe7;
+  --muted: #a3a29c;
+  --line: #34332f;
+  --accent: #8fb0e3;
+  --accent-ink: #10131a;
+  --accent-soft: #233046;
+  --ok: #6fcf9b;
+  --ok-soft: #17301f;
+  --bad: #f2a29c;
+  --bad-soft: #3a1d1b;
+  --mid: #f0c46a;
+  --mid-soft: #362a12;
+  color-scheme: dark;
+}
+/* The first frame can come before theme.ts runs. Until then, match the device. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161615;
-    --surface: #1f1f1d;
-    --ink: #ecebe7;
-    --muted: #a3a29c;
-    --line: #34332f;
-    --accent: #8fb0e3;
-    --accent-ink: #10131a;
-    --accent-soft: #233046;
-    --ok: #6fcf9b;
-    --ok-soft: #17301f;
-    --bad: #f2a29c;
-    --bad-soft: #3a1d1b;
-    --mid: #f0c46a;
-    --mid-soft: #362a12;
-  }
+  :root:not([data-theme]) { --bg: #161615; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
@@ -95,7 +99,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .primary { background: var(--accent); color: var(--accent-ink); }
 .secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .secondary:hover:not(:disabled) { background: var(--bg); }
-.danger { background: var(--bad); color: #fff; }
+.danger { background: var(--bad); color: var(--surface); }
 .link { border: 0; background: none; padding: 0; color: var(--accent); }
 .link.back { margin-bottom: 8px; align-self: flex-start; text-align: left; }
 .icon {
@@ -130,6 +134,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 }
 .segmented button:first-child { border-left: 0; }
 .segmented button.active { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.mode-note { margin: 6px 0 12px; }
 .count { font-size: 11px; margin-left: 4px; color: var(--muted); }
 .md ul, .md ol { padding-left: 20px; margin: 0 0 8px; }
 .md code { background: var(--bg); padding: 0 4px; border-radius: 4px; }

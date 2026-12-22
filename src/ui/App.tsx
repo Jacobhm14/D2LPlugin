@@ -7,6 +7,7 @@ import { PlannerTab } from "./PlannerTab";
 import { ReviewTab } from "./ReviewTab";
 import { SettingsTab } from "./SettingsTab";
 import { StudyTab } from "./StudyTab";
+import { followTheme } from "./theme";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "study", label: "Study" },
@@ -36,6 +37,9 @@ export function App() {
       }
     });
   }, []);
+
+  const theme = settings?.theme;
+  useEffect(() => (theme ? followTheme(theme) : undefined), [theme]);
 
   const origin = settings?.d2lOrigin ?? DEFAULT_SETTINGS.d2lOrigin;
   const d2l = useMemo(() => new D2LClient(origin), [origin]);
