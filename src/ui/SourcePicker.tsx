@@ -1,17 +1,29 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { flattenTopics, type ContentModule, type Course, type Topic } from "../lib/d2l";
+import { extractSource, type ExtractedSource } from "../lib/extract";
+import type { AddedSource } from "../lib/library";
+import { cleanTitle, pageKey, readOpenPage } from "../lib/open-page";
 import { CourseSelect } from "./CourseSelect";
 import { errorMessage, useApp } from "./hooks";
+import { OpenPageCard, topicFileKind } from "./OpenPageCard";
 import { TextbookPanel } from "./TextbookPanel";
 
-/** The course, files and textbooks chosen in one place. Study and the tutor each have their own. */
+const FILE_TYPES = ".pdf,.pptx,.docx,.txt,.md,.html,.vtt,.srt,.png,.jpg,.jpeg";
+
+/** The course, files, pages and textbooks chosen in one place. Study and the tutor each have their own. */
 export function useSourcePicker() {
-  const { d2l, pageContext, courses } = useApp();
+  const { d2l, settings, pageContext, openTab, courses } = useApp();
   const [course, setCourse] = useState<Course | null>(null);
   const [toc, setToc] = useState<ContentModule[] | null>(null);
   const [tocError, setTocError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [books, setBooks] = useState<string[]>([]);
+  const [added, setAdded] = useState<AddedSource[]>([]);
+  /** D2L topics whose page was checked for videos. */
+  const [checkedTopics, setCheckedTopics] = useState<Set<number>>(new Set());
+  const [readingPage, setReadingPage] = useState(false);
+  const [pageProblem, setPageProblem] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   /** Files to tick once their course has loaded. */
   const wanted = useRef<number[] | null>(null);
 
@@ -34,12 +46,10 @@ export function useSourcePicker() {
       .then((t) => {
         if (!current) return;
         setToc(t);
-        if (wanted.current) {
-          setSelected(new Set(wanted.current));
-          wanted.current = null;
-        } else if (pageContext?.courseId === course.id && pageContext.topicId) {
-          setSelected(new Set([pageContext.topicId]));
-        }
+        const open = pageContext?.courseId === course.id && pageContext.topicId ? [pageContext.topicId] : [];
+        const tick = wanted.current ?? open;
+        wanted.current = null;
+        setSelected(new Set(flattenTopics(t).filter((x) => tick.includes(x.id) && readable(x)).map((x) => x.id)));
       })
       .catch((e) => current && setTocError(errorMessage(e)));
     return () => {
@@ -47,16 +57,20 @@ export function useSourcePicker() {
     };
   }, [course?.id]);
 
+  const openKey = openTab && pageKey(openTab.url);
+  useEffect(() => setPageProblem(null), [openKey]);
+
   const toggle = (id: number) => {
     const s = new Set(selected);
     s.has(id) ? s.delete(id) : s.add(id);
     setSelected(s);
   };
 
-  /** Chooses a course and ticks files in it from code, e.g. the files a missed question came from. */
-  const preset = (courseId: number, topicIds: number[]) => {
+  /** Sets everything but the textbooks from code, e.g. to what a missed question came from. */
+  const preset = (courseId: number, topicIds: number[], from: AddedSource[]) => {
     const c = courses?.find((x) => x.id === courseId);
     if (!c) return;
+    setAdded(from);
     if (c.id === course?.id && toc) {
       setSelected(new Set(topicIds));
     } else {
@@ -65,7 +79,63 @@ export function useSourcePicker() {
     }
   };
 
-  const chosen = toc ? flattenTopics(toc).filter((t) => selected.has(t.id)) : [];
+  const topics = toc ? flattenTopics(toc) : [];
+  const chosen = topics.filter((t) => selected.has(t.id));
+  const openTopic = (pageContext?.courseId === course?.id && topics.find((t) => t.id === pageContext?.topicId)) || null;
+
+  const add = (key: string, sources: ExtractedSource[]) =>
+    setAdded((prev) => [...prev.filter((a) => a.key !== key), ...sources.map((source) => ({ key, source }))]);
+
+  /** Selects the page open in the browser. D2L files are ticked in the list; anything else is read now. */
+  async function takeOpenPage() {
+    if (!openTab || !openKey) return;
+    const tab = openTab;
+    setReadingPage(true);
+    setPageProblem(null);
+    let ticked = false;
+    try {
+      let topic = openTopic;
+      if (pageContext?.topicId && !topic) {
+        const { courseId, topicId } = pageContext;
+        topic = flattenTopics(await d2l.getToc(courseId)).find((t) => t.id === topicId) ?? null;
+        const c = courses?.find((x) => x.id === courseId);
+        if (c && c.id !== course?.id) {
+          wanted.current = [topicId];
+          setCourse(c);
+        }
+      }
+      if (topic && readable(topic)) {
+        const { id } = topic;
+        ticked = true;
+        setSelected((prev) => new Set(prev).add(id));
+        if (!mayHoldVideo(topic)) return;
+        // The page's text comes from its file, but its videos are only on the open page.
+        setCheckedTopics((prev) => new Set(prev).add(id));
+      }
+      const title = topic?.title ?? cleanTitle(tab.title);
+      const sources = await readOpenPage(tab, { title, d2lOrigin: settings.d2lOrigin, videosOnly: ticked });
+      if (sources.length) add(openKey, sources);
+    } catch (e) {
+      const text = errorMessage(e);
+      setPageProblem(ticked ? `The page's text was added, but not its video. ${text}` : text);
+    } finally {
+      setReadingPage(false);
+    }
+  }
+
+  async function addFiles(files: File[]) {
+    setFileError(null);
+    const problems: string[] = [];
+    for (const f of files) {
+      try {
+        add(f.name, [await extractSource(f.name, { blob: f, contentType: f.type, fileName: f.name }, null)]);
+      } catch (e) {
+        problems.push(errorMessage(e));
+      }
+    }
+    setFileError(problems.join(" ") || null);
+  }
+
   return {
     course,
     setCourse: (c: Course | null) => {
@@ -80,14 +150,40 @@ export function useSourcePicker() {
     books,
     setBooks,
     chosen,
+    added,
+    removeAdded: (a: AddedSource) => setAdded(added.filter((x) => x !== a)),
+    itemCount: chosen.length + added.length,
+    addFiles,
+    fileError,
+    openTopic,
+    /** The open page is already among what's selected. */
+    openPageAdded:
+      added.some((a) => a.key === openKey) ||
+      (!!openTopic && selected.has(openTopic.id) && (!mayHoldVideo(openTopic) || checkedTopics.has(openTopic.id))),
+    takeOpenPage,
+    readingPage,
+    pageProblem,
   };
 }
 export type Picker = ReturnType<typeof useSourcePicker>;
 
+/** The page open in the browser, in its own card at the top. */
+export function OpenPagePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
+  return (
+    <OpenPageCard
+      topic={picker.openTopic}
+      added={picker.openPageAdded}
+      reading={picker.readingPage}
+      disabled={disabled}
+      problem={picker.pageProblem}
+      onUse={picker.takeOpenPage}
+    />
+  );
+}
+
 /** Course and file choice. Goes inside a card. */
-export function SourcePicker({ picker }: { picker: Picker }) {
-  const { pageContext } = useApp();
-  const { course, setCourse, toc, tocError, selected, toggle } = picker;
+export function SourcePicker({ picker, disabled }: { picker: Picker; disabled: boolean }) {
+  const { course, setCourse, toc, tocError, selected, toggle, addFiles, fileError } = picker;
   return (
     <>
       <CourseSelect value={course} onChange={setCourse} />
@@ -95,9 +191,6 @@ export function SourcePicker({ picker }: { picker: Picker }) {
       {tocError && <p class="error">{tocError}</p>}
       {toc && (
         <>
-          {pageContext?.courseId === course?.id && pageContext?.topicId && selected.has(pageContext.topicId) && (
-            <p class="hint">The topic open in your D2L tab is selected.</p>
-          )}
           <div class="tree" role="group" aria-label="Course content">
             {toc.length === 0 && <p class="muted">This course has no content yet.</p>}
             {toc.map((m) => (
@@ -106,7 +199,49 @@ export function SourcePicker({ picker }: { picker: Picker }) {
           </div>
         </>
       )}
+      <label class={disabled ? "secondary file-button add-file disabled" : "secondary file-button add-file"}>
+        <input
+          type="file"
+          accept={FILE_TYPES}
+          multiple
+          disabled={disabled}
+          onChange={(e) => {
+            const files = [...(e.currentTarget.files ?? [])];
+            e.currentTarget.value = ""; // Lets the same file be picked again after a problem.
+            if (files.length) void addFiles(files);
+          }}
+        />
+        Add a file
+      </label>
+      <p class="muted small add-file-note">Slides, notes, or a video's transcript or caption file (.vtt, .srt).</p>
+      {fileError && <p class="error">{fileError}</p>}
     </>
+  );
+}
+
+/** The pages, videos and local files that are selected, which aren't in the content list. */
+export function AddedList({ picker, disabled }: { picker: Picker; disabled: boolean }) {
+  if (!picker.added.length) return null;
+  return (
+    <ul class="list added-list">
+      {picker.added.map((a) => (
+        <li key={a.key + a.source.title} class="row">
+          <span class="grow">
+            {a.source.title}
+            {a.source.note && <span class="muted small block">{a.source.note}</span>}
+          </span>
+          <button
+            class="icon"
+            title="Remove"
+            aria-label={`Remove ${a.source.title}`}
+            disabled={disabled}
+            onClick={() => picker.removeAdded(a)}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -151,14 +286,20 @@ function ModuleNode(props: {
   );
 }
 
+/** D2L can hand over the file. Videos and links have to be open in the browser to be read. */
 function readable(t: Topic): boolean {
-  return t.type === "File";
+  return t.type === "File" && topicFileKind(t) !== "video";
+}
+
+/** Pages written in D2L often have a video in them; slides and documents don't. */
+function mayHoldVideo(t: Topic): boolean {
+  return ["html", "unknown"].includes(topicFileKind(t));
 }
 
 function TopicRow({ topic, checked, toggle }: { topic: Topic; checked: boolean; toggle: (id: number) => void }) {
   const ok = readable(topic);
   return (
-    <label class={ok ? "topic" : "topic disabled"} title={ok ? "" : "Links to outside sites can't be read yet"}>
+    <label class={ok ? "topic" : "topic disabled"} title={ok ? "" : "Open this in your browser, then use the button at the top"}>
       <input type="checkbox" checked={checked} disabled={!ok} onChange={() => toggle(topic.id)} />
       <span>{topic.title}</span>
     </label>

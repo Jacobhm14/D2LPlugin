@@ -6,6 +6,8 @@ import { findPassages } from "./textbooks";
 export interface SourceRequest {
   courseId: number;
   topics: Topic[];
+  /** Pages, videos and local files that were already read. */
+  added: ExtractedSource[];
   /** Ids of the textbooks to search. */
   books: string[];
   /** What the student wants to focus on, to find better textbook pages. May be empty. */
@@ -22,8 +24,8 @@ export interface ReadSources {
 }
 
 export async function readSources(d2l: D2LClient, req: SourceRequest): Promise<ReadSources> {
-  const { courseId, topics, books, about, signal, onStatus } = req;
-  const sources: ExtractedSource[] = [];
+  const { courseId, topics, added, books, about, signal, onStatus } = req;
+  const sources = [...added];
   for (const [i, t] of topics.entries()) {
     onStatus(`Reading ${i + 1} of ${topics.length}: ${t.title}`);
     const file = await d2l.getTopicFile(courseId, t.id);

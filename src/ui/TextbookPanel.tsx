@@ -190,7 +190,7 @@ export function TextbookPanel(props: {
       {upload ? (
         <UploadProgress upload={upload} elsewhere={upload.courseId !== courseId} cancelRef={cancelButton} />
       ) : (
-        <label class={disabled ? "secondary textbook-add disabled" : "secondary textbook-add"}>
+        <label class={disabled ? "secondary file-button disabled" : "secondary file-button"}>
           <input
             ref={fileInput}
             type="file"

@@ -23,6 +23,7 @@ export function App() {
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [pageContext, setPageContext] = useState<AppCtx["pageContext"]>(null);
+  const [openTab, setOpenTab] = useState<AppCtx["openTab"]>(null);
 
   useEffect(() => {
     loadSettings().then((s) => {
@@ -54,16 +55,17 @@ export function App() {
       .catch((e) => setCoursesError(errorMessage(e)));
   }, [d2l, reloadKey, !!settings]);
 
-  // Track which D2L page is open so "this page" can be preselected.
+  // Track which page is open so it can be preselected or added with one click.
   useEffect(() => {
     const check = async () => {
       const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
       setPageContext(t?.url?.startsWith(origin) ? parseContentUrl(t.url) : null);
+      setOpenTab(t?.id !== undefined && t.url?.startsWith("https://") ? { id: t.id, url: t.url, title: t.title ?? "" } : null);
     };
     check();
     const onActivated = () => void check();
     const onUpdated = (_id: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (info.url) void check();
+      if (info.url || info.title) void check();
     };
     chrome.tabs.onActivated.addListener(onActivated);
     chrome.tabs.onUpdated.addListener(onUpdated);
@@ -86,6 +88,7 @@ export function App() {
     coursesError,
     reloadCourses: () => setReloadKey((k) => k + 1),
     pageContext,
+    openTab,
     goTo: setTab,
   };
 

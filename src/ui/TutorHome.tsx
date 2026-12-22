@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { flattenTopics } from "../lib/d2l";
-import { listMissed, listSets, type MissedQuestion } from "../lib/library";
+import { listMissed, listSets, loadAdded, type AddedSource, type MissedQuestion } from "../lib/library";
 import { readSources } from "../lib/sources";
 import {
   deleteTutorSession,
@@ -14,7 +14,7 @@ import {
   type TutorSession,
 } from "../lib/tutor";
 import { errorMessage, useApp } from "./hooks";
-import { BookPicker, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
+import { AddedList, BookPicker, OpenPagePicker, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
 import { TutorView } from "./TutorView";
 import "./tutor.css";
 
@@ -38,7 +38,7 @@ interface Props {
 export function TutorHome({ visible, missed, workOn }: Props) {
   const { d2l, settings, goTo } = useApp();
   const picker = useSourcePicker();
-  const { course, chosen, books } = picker;
+  const { course, chosen, added, itemCount, books } = picker;
   const [topic, setTopic] = useState("");
   const [target, setTarget] = useState<4 | 5>(4);
   const [useMisses, setUseMisses] = useState(true);
@@ -84,7 +84,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
   const misses = course ? missesFor(course, missed) : [];
 
   async function start() {
-    if (!course || !chosen.length) return;
+    if (!course || !itemCount) return;
     if (settings.connection === "apiKey" && !settings.apiKey) {
       goTo("settings");
       return;
@@ -95,7 +95,7 @@ export function TutorHome({ visible, missed, workOn }: Props) {
     abortRef.current = ac;
     try {
       const { sources, textbook, note } = await readSources(d2l, {
-        courseId: course.id, topics: chosen, books, about: topic, signal: ac.signal, onStatus: setStatus,
+        courseId: course.id, topics: chosen, added: added.map((a) => a.source), books, about: topic, signal: ac.signal, onStatus: setStatus,
       });
       setNote(note);
       setStatus("Claude is planning your session. This can take a minute.");
@@ -130,6 +130,8 @@ export function TutorHome({ visible, missed, workOn }: Props) {
 
   return (
     <div class="stack">
+      <OpenPagePicker picker={picker} disabled={!!status} />
+
       <section class="card">
         <h2 ref={heading} tabIndex={-1}>
           Master a topic
@@ -142,16 +144,17 @@ export function TutorHome({ visible, missed, workOn }: Props) {
             {presetNote}
           </p>
         )}
-        <SourcePicker picker={picker} />
+        <SourcePicker picker={picker} disabled={!!status} />
       </section>
 
       <BookPicker picker={picker} disabled={!!status} />
 
-      {(chosen.length > 0 || status) && (
+      {(itemCount > 0 || status) && (
         <section class="card">
           <h3>
-            {status ? "Preparing your session" : `${chosen.length} item${chosen.length === 1 ? "" : "s"} selected`}
+            {status ? "Preparing your session" : `${itemCount} item${itemCount === 1 ? "" : "s"} selected`}
           </h3>
+          <AddedList picker={picker} disabled={!!status} />
           <label class="field">
             <span>Topic (optional)</span>
             <input type="text" value={topic} placeholder="e.g. buffer solutions" onInput={(e) => setTopic(e.currentTarget.value)} />
@@ -178,9 +181,12 @@ export function TutorHome({ visible, missed, workOn }: Props) {
               </button>
             </div>
           ) : (
-            <button class="primary" onClick={start}>
-              Start tutoring
-            </button>
+            <>
+              {!course && <p class="hint">Choose a course above to save this under.</p>}
+              <button class="primary" disabled={!course || picker.readingPage} onClick={start}>
+                Start tutoring
+              </button>
+            </>
           )}
         </section>
       )}
@@ -222,6 +228,14 @@ interface Preset {
   /** null when the course isn't in the student's list any more. */
   courseId: number | null;
   topicIds: number[];
+  /** Something other than course files was selected, such as a video. */
+  hasAdded: boolean;
+}
+
+/** The pages, videos and local files these sets were made with. Sets can share one, so each appears once. */
+async function addedTo(setIds: string[]): Promise<AddedSource[]> {
+  const all = (await Promise.all(setIds.map(loadAdded))).flat();
+  return [...new Map(all.map((a) => [`${a.key}\n${a.source.title}`, a])).values()];
 }
 
 /**
@@ -244,15 +258,16 @@ function usePreset(picker: Picker, workOn: MissedQuestion[] | null, busy: boolea
     }
     if (!courses) return;
     handled.current = workOn;
-    void listSets().then((sets) => {
+    void listSets().then(async (sets) => {
       const from = sets.filter((s) => workOn.some((m) => m.setId === s.id));
       const courseName = workOn[0].courseName;
       const id = workOn.find((m) => m.courseId !== undefined)?.courseId ?? from[0]?.courseId;
       const course = courses.find((c) => (id === undefined ? c.name === courseName : c.id === id));
       const topicIds = from.flatMap((s) => (s.courseId === course?.id ? s.topicIds : []));
-      setPreset({ courseName, courseId: course?.id ?? null, topicIds });
+      const added = course ? await addedTo(from.map((s) => s.id)) : [];
+      setPreset({ courseName, courseId: course?.id ?? null, topicIds, hasAdded: added.length > 0 });
       // The picker has changed since if its course was still loading.
-      if (course) latest.current.preset(course.id, topicIds);
+      if (course) latest.current.preset(course.id, topicIds, added);
       else latest.current.setCourse(null);
     });
   }, [workOn, courses]);
@@ -268,7 +283,7 @@ function usePreset(picker: Picker, workOn: MissedQuestion[] | null, busy: boolea
       : `"${preset.courseName}" isn't in your D2L courses any more, so its files can't be opened. You can still practice its questions under Missed questions.`;
   }
   if (course?.id !== preset.courseId || !toc) return null;
-  return flattenTopics(toc).some((t) => preset.topicIds.includes(t.id))
+  return preset.hasAdded || flattenTopics(toc).some((t) => preset.topicIds.includes(t.id))
     ? `The files your missed questions in ${preset.courseName} came from are selected. Check them, then start below.`
     : `The files your missed questions in ${preset.courseName} came from are no longer known. Select the ones to work from.`;
 }

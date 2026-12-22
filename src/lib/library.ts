@@ -1,10 +1,18 @@
 // Saved study sets, missed questions, syllabus digests and plans (all local).
+import type { ExtractedSource } from "./extract";
 import { deleteProgress } from "./progress";
 import type { StudySet, SyllabusDigest, WeekPlan } from "./schemas";
 import { changeCollection, loadCollection, putInCollection, removeFromCollection } from "./storage";
 
 /** How hard generated questions should be. "mixed" spreads them from easy to hard. */
 export type Difficulty = "easy" | "medium" | "hard" | "mixed";
+
+/** Something to study that isn't in the course's content list: an open page, a video or a local file. */
+export interface AddedSource {
+  /** The page it came from, or the file's name. */
+  key: string;
+  source: ExtractedSource;
+}
 
 export interface SavedSet {
   id: string;
@@ -16,6 +24,8 @@ export interface SavedSet {
   set: StudySet;
   /** Textbooks and focus the set was made with. Missing on sets saved before questions could be regenerated. */
   bookIds?: string[];
+  /** Titles of the pages, videos and local files it was made with. Their content is kept apart, see saveAdded. */
+  addedTitles?: string[];
   focus?: string;
   /** What each kind of question was last generated with. Missing means "mixed". */
   difficulty?: { quiz: Difficulty; written: Difficulty };
@@ -65,7 +75,25 @@ export async function listSets(): Promise<SavedSet[]> {
   return Object.values(c).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 export const saveSet = (s: SavedSet) => putInCollection(SETS, s.id, s);
-export const deleteSet = (id: string) => removeFromCollection(SETS, id).then(() => deleteProgress(id));
+
+export async function deleteSet(id: string): Promise<void> {
+  await removeFromCollection(SETS, id);
+  await deleteProgress(id);
+  await chrome.storage.local.remove(addedKey(id));
+}
+
+// Added pages, videos and files can't be downloaded again, so they're kept for new questions and the tutor.
+// Each set has its own key because they can be large.
+const addedKey = (setId: string) => `addedSources:${setId}`;
+
+export async function saveAdded(setId: string, added: AddedSource[]): Promise<void> {
+  if (added.length) await chrome.storage.local.set({ [addedKey(setId)]: added });
+}
+
+export async function loadAdded(setId: string): Promise<AddedSource[]> {
+  const key = addedKey(setId);
+  return ((await chrome.storage.local.get(key))[key] as AddedSource[] | undefined) ?? [];
+}
 
 export function recordMiss(from: SavedSet, q: MissedQuestion["question"], picked: number): Promise<void> {
   const id = `${from.id}:${q.question.slice(0, 80)}`;

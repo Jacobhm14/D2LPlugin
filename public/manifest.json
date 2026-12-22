@@ -11,9 +11,12 @@
   },
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "src/sidepanel/index.html" },
-  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "downloads", "nativeMessaging"],
+  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "downloads", "nativeMessaging", "tabs", "webNavigation"],
   "host_permissions": [
     "https://kennesaw.view.usg.edu/*",
+    "https://*.brightspace.com/*",
+    "https://*.kaltura.com/*",
+    "https://mediaspace.kennesaw.edu/*",
     "https://api.anthropic.com/*"
   ],
   "optional_host_permissions": ["https://*/*"],

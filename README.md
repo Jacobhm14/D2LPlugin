@@ -30,22 +30,25 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 
 ## Using it
 
-- **Study tab:** choose a course, expand modules and tick the files you want. If you're viewing a topic in D2L, it's preselected. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
+- **Study tab:** choose a course, expand modules and tick the files you want. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
+  - **The page you're on:** whatever is open in your browser shows at the top of the tab. Click **Use these slides**, **Use this page** or **Use this video** to select it without finding it in the list. It works for D2L content topics, and for web pages and PDFs outside D2L (Chrome asks before the extension reads a new site). D2L quizzes and assignments are never offered.
+  - **Lecture videos:** open the video in D2L or MediaSpace and click **Use this video**. Claude can't watch video, so it works from the captions, and the summary gives the time where each topic starts. KSU MediaSpace captions uploads automatically. If a video has no captions, use **Add a file** with a transcript or caption file (.vtt or .srt).
+  - **Add a file:** use slides, notes or a transcript saved on your computer.
   - **Textbooks:** click **Add textbook PDF** to add books to a course. The PDF's text is stored in this browser, and only the pages that match your selected files are sent to Claude (up to about 30,000 tokens per study set or tutoring session). The PDF needs selectable text; scans have to go through OCR first. If a PDF has no printed page numbers, citations say "PDF p. N".
   - **Difficulty:** set the base difficulty of quiz and written questions (easy, medium, hard or mixed). Your last choice is remembered.
   - **Picking up where you left off:** a quiz keeps your place and your score, and written questions keep your answers and grades, even if you close the panel.
-  - **Regenerate questions:** in a set's Quiz or Written view, replace just those questions, with a new difficulty or number if you like. This rereads the original course files, so they need to still be in the course.
+  - **Regenerate questions:** in a set's Quiz or Written view, replace just those questions, with a new difficulty or number if you like. This rereads the original course files, so they need to still be in the course. Pages, videos and files you added are kept with the set.
 - **Review tab:** two parts.
   - **Missed questions:** quiz questions you got wrong, by course. Answer one correctly here and it's cleared. **Work on these with the tutor** sets up a tutoring session with the files they came from.
-  - **Master a topic:** pick files, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, starting with parts you missed in quizzes, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Missed quiz questions can lower your starting level in a part until you answer right without help. After that, levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
+  - **Master a topic:** pick files, pages or videos the same way as in Study, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, starting with parts you missed in quizzes, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Missed quiz questions can lower your starting level in a part until you answer right without help. After that, levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
   - Outlook desktop: open the downloaded file.
   - Outlook on the web: Calendar → Add calendar → Upload from file.
-- **Settings:** model choice (Opus 5.5 by default; Sonnet 5.5 and Haiku 5.5 are cheaper), planner hours and commitments, light or dark theme, and a usage counter.
+- **Settings:** model choice (Opus 5.6 by default; Sonnet 5.6 and Haiku 5.5 are cheaper, and Opus 5.5 and Sonnet 5.5 are still available), planner hours and commitments, light or dark theme, and a usage counter.
 
 ## Supported files
 
-PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), PowerPoint (.pptx, including speaker notes), HTML pages, plain text and images. Links to outside sites (YouTube, publisher sites) aren't read yet.
+PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), PowerPoint (.pptx, including speaker notes), HTML pages, plain text, caption files (.vtt, .srt) and images. Videos and links to outside sites can be used while they're open in your browser. Google Docs and Slides, Office on the web and YouTube videos can't be read directly; download the file or transcript and add it.
 
 ## Development
 
@@ -68,6 +71,7 @@ Code layout:
 | --- | --- |
 | `src/lib/d2l.ts` | Brightspace API client (courses, content, files, due items, calendar) using the browser session |
 | `src/lib/extract.ts` | Converts D2L files into Claude content blocks |
+| `src/lib/open-page.ts`, `src/lib/captions.ts` | Reads the page or video open in the browser, and turns captions into transcripts |
 | `src/lib/claude.ts` | Claude calls with structured outputs: study sets, grading, syllabus digests, weekly plans |
 | `src/lib/claude-code.ts` | Sends requests to Claude Code through the helper, so they use your Claude plan |
 | `native/*` | The helper Chrome starts to run Claude Code, and its installer (`npm run connect`) |
@@ -84,4 +88,4 @@ Code layout:
 - Use it in line with your courses' AI policies. It's built for studying your own materials, not for graded quizzes or assignments.
 - On a Claude plan, requests count toward the same usage limits as Claude and Claude Code. The extension never sees your Claude login, and Claude Code runs with all its tools turned off.
 - Using your plan this way is for running the extension yourself. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) developers to offer Claude.ai login in their own products or route requests through users' plans, so if you publish this for others, use API keys or get Anthropic's approval.
-- With an API key, costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.5 and about half that on Sonnet 5.5. The Settings tab shows a running estimate.
+- With an API key, costs depend on how much content you send. A 30-page lecture PDF turned into a study set is roughly 20 to 40 cents on Opus 5.6 or 5.5 and about half that on Sonnet 5.6 or 5.5. The Settings tab shows a running estimate.

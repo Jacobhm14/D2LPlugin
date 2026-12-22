@@ -1,6 +1,11 @@
 // Typed wrappers around chrome.storage.local. Everything stays on this device.
 
-export type ModelId = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
+export type ModelId =
+  | "claude-opus-5-6"
+  | "claude-sonnet-5-6"
+  | "claude-haiku-5-5"
+  | "claude-opus-5-5"
+  | "claude-sonnet-5-5";
 
 /** "system" follows the device's light or dark mode. */
 export type Theme = "system" | "light" | "dark";
@@ -33,7 +38,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   connection: "plan",
   apiKey: "",
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   d2lOrigin: "https://kennesaw.view.usg.edu",
   theme: "system",
   planner: {

@@ -102,6 +102,7 @@ describe("storage", () => {
       storage: { local: {
         get: async (k: string) => structuredClone({ [k]: store[k] }),
         set: async (o: object) => void Object.assign(store, JSON.parse(JSON.stringify(o))),
+        remove: async (k: string) => void delete store[k],
       } },
     });
   });

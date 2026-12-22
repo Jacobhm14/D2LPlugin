@@ -10,7 +10,7 @@ vi.mock("../src/lib/claude-code", async (original) => ({
 import { generateStudySet, type QuestionSection } from "../src/lib/claude";
 import { D2LClient, type Topic } from "../src/lib/d2l";
 import type { ExtractedSource } from "../src/lib/extract";
-import { deleteSet, listSets, saveSet, type Difficulty, type SavedSet } from "../src/lib/library";
+import { deleteSet, listSets, loadAdded, saveAdded, saveSet, type Difficulty, type SavedSet } from "../src/lib/library";
 import { getRegeneration, loadBaseDifficulty, regenerateQuestions, saveBaseDifficulty, watchRegenerations } from "../src/lib/regenerate";
 import type { StudySet } from "../src/lib/schemas";
 import { DEFAULT_SETTINGS } from "../src/lib/storage";
@@ -66,6 +66,7 @@ beforeEach(() => {
       local: {
         get: async (key: string) => structuredClone({ [key]: data[key] }),
         set: async (x: Record<string, unknown>) => void Object.assign(data, structuredClone(x)),
+        remove: async (key: string) => void delete data[key],
       },
     },
   });
@@ -213,7 +214,7 @@ describe("files that left the course", () => {
     await saveSet(savedSet());
     const r = regenerate("quiz", course([]));
     await r.finished;
-    expect(r.error).toContain("no longer in the course");
+    expect(r.error).toContain("can't be read any more");
     expect(runOnPlan).not.toHaveBeenCalled();
     expect(await stored()).toEqual(savedSet());
   });
@@ -223,6 +224,39 @@ describe("files that left the course", () => {
     const r = regenerate("quiz");
     await r.finished;
     expect(r.error).toBeNull();
-    expect(r.note).toContain("Your textbook wasn't used");
+    expect(r.note).toContain("Only the course files were used");
+  });
+});
+
+describe("pages, videos and local files added to a set", () => {
+  const video: ExtractedSource = {
+    title: "Lecture 3 (video transcript)", kind: "text", approxChars: 5,
+    blocks: [{ type: "document", title: "Lecture 3", source: { type: "text", media_type: "text/plain", data: "[0:01] MITOSIS TRANSCRIPT" } }],
+  };
+  const added = [{ key: "https://media.test/3", source: video }];
+  const fromVideo = savedSet({ topicIds: [], sourceTitles: [video.title], bookIds: [], addedTitles: [video.title] });
+
+  it("uses the kept content, without needing any course file", async () => {
+    await saveAdded("s1", added);
+    await saveSet(fromVideo);
+    const r = regenerate("quiz", course([]));
+    await r.finished;
+    expect(r.error).toBeNull();
+    expect(r.note).toBeNull();
+    expect(JSON.stringify(runOnPlan.mock.calls[0][0].content)).toContain("MITOSIS TRANSCRIPT");
+  });
+
+  it("says so when the content wasn't kept", async () => {
+    await saveSet({ ...fromVideo, topicIds: [1], sourceTitles: ["Notes 1", video.title] });
+    const r = regenerate("quiz", course([1]));
+    await r.finished;
+    expect(r.note).toBe('No longer saved, so not used: "Lecture 3 (video transcript)".');
+  });
+
+  it("goes away with its set", async () => {
+    await saveAdded("s1", added);
+    await saveSet(fromVideo);
+    await deleteSet("s1");
+    expect(await loadAdded("s1")).toEqual([]);
   });
 });

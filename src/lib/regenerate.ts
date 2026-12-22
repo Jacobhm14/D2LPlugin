@@ -2,7 +2,7 @@
 import { ClaudeError } from "./claude-code";
 import { generateQuestions, type QuestionSection } from "./claude";
 import { flattenTopics, type D2LClient } from "./d2l";
-import { SETS, newId, type Difficulty, type SavedSet } from "./library";
+import { SETS, loadAdded, newId, type Difficulty, type SavedSet } from "./library";
 import { readSources } from "./sources";
 import { changeCollection, loadCollection, type Settings } from "./storage";
 
@@ -117,10 +117,10 @@ async function replaceQuestions(
   if (!saved) throw new ClaudeError("This study set was deleted.");
   const focus = saved.focus ?? "";
 
-  const { topics, note: missingNote } = await originalFiles(d2l, saved);
+  const { topics, added, note: missingNote } = await originalFiles(d2l, saved);
   if (signal.aborted) throw new ClaudeError("Cancelled.");
   const { sources, textbook, note } = await readSources(d2l, {
-    courseId: saved.courseId, topics, books: saved.bookIds ?? [], about: focus, signal, onStatus,
+    courseId: saved.courseId, topics, added, books: saved.bookIds ?? [], about: focus, signal, onStatus,
   });
 
   onStatus("Claude is writing new questions. This usually takes under a minute.");
@@ -146,21 +146,23 @@ async function replaceQuestions(
   return [missingNote, note].filter(Boolean).join(" ") || null;
 }
 
-/** The files the set was made from that are still in the course. */
+/** What the set was made from, as far as it can still be read. */
 async function originalFiles(d2l: D2LClient, saved: SavedSet) {
-  const inCourse = new Map(flattenTopics(await d2l.getToc(saved.courseId)).map((t) => [t.id, t]));
+  const added = (await loadAdded(saved.id)).map((a) => a.source);
+  const toc = saved.topicIds.length ? await d2l.getToc(saved.courseId) : [];
+  const inCourse = new Map(flattenTopics(toc).map((t) => [t.id, t]));
   const topics = saved.topicIds.flatMap((id) => inCourse.get(id) ?? []);
-  if (!topics.length) {
-    throw new ClaudeError("The files this set was made from are no longer in the course. Make a new study set from other files.");
+  if (!topics.length && !added.length) {
+    throw new ClaudeError("The files this set was made from can't be read any more. Make a new study set from other files.");
   }
-  const notes: string[] = [];
-  // Source titles start with the files, in the same order as their ids.
+  // Source titles start with the course files, in the same order as their ids.
   const missing = saved.topicIds.flatMap((id, i) => (inCourse.has(id) ? [] : [`"${saved.sourceTitles[i] ?? "A file"}"`]));
-  if (missing.length) {
-    notes.push(`No longer in the course, so not used: ${missing.join(", ")}.`);
-  }
+  const lost = (saved.addedTitles ?? []).filter((title) => !added.some((a) => a.title === title));
+  const notes: string[] = [];
+  if (missing.length) notes.push(`No longer in the course, so not used: ${missing.join(", ")}.`);
+  if (lost.length) notes.push(`No longer saved, so not used: ${lost.map((t) => `"${t}"`).join(", ")}.`);
   if (!saved.bookIds && saved.sourceTitles.length > saved.topicIds.length) {
-    notes.push("Your textbook wasn't used, because older study sets don't record which one they were made with.");
+    notes.push("Only the course files were used. Older study sets don't keep the textbooks, videos or files added to them.");
   }
-  return { topics, note: notes.join(" ") };
+  return { topics, added, note: notes.join(" ") };
 }

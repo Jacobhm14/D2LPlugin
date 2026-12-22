@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { generateStudySet } from "../lib/claude";
-import { deleteSet, listSets, newId, saveSet, type SavedSet } from "../lib/library";
+import { deleteSet, listSets, newId, saveAdded, saveSet, type SavedSet } from "../lib/library";
 import { getRegeneration, watchRegenerations } from "../lib/regenerate";
 import { readSources } from "../lib/sources";
 import { DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
 import { errorMessage, useApp } from "./hooks";
 import { NumField } from "./NumField";
-import { BookPicker, SourcePicker, useSourcePicker } from "./SourcePicker";
+import { AddedList, BookPicker, OpenPagePicker, SourcePicker, useSourcePicker } from "./SourcePicker";
 import { StudySetView } from "./StudySetView";
 
 export function StudyTab() {
   const { d2l, settings, goTo } = useApp();
   const picker = useSourcePicker();
-  const { course, chosen, books } = picker;
+  const { course, chosen, added, itemCount, books } = picker;
   const [counts, setCounts] = useState({ flashcards: 15, multipleChoice: 10, shortAnswer: 3 });
   const [difficulty, setDifficulty] = useBaseDifficulty();
   const [focus, setFocus] = useState("");
@@ -34,7 +34,7 @@ export function StudyTab() {
   }, []);
 
   async function generate() {
-    if (!course || !chosen.length) return;
+    if (!course || !itemCount) return;
     if (settings.connection === "apiKey" && !settings.apiKey) {
       goTo("settings");
       return;
@@ -45,7 +45,7 @@ export function StudyTab() {
     abortRef.current = ac;
     try {
       const { sources, textbook, note } = await readSources(d2l, {
-        courseId: course.id, topics: chosen, books, about: focus, signal: ac.signal, onStatus: setStatus,
+        courseId: course.id, topics: chosen, added: added.map((a) => a.source), books, about: focus, signal: ac.signal, onStatus: setStatus,
       });
       setNote(note);
       setStatus("Claude is writing your study set. This usually takes under a minute.");
@@ -55,13 +55,16 @@ export function StudyTab() {
         courseId: course.id,
         courseName: course.name,
         topicIds: chosen.map((t) => t.id),
-        sourceTitles: [...chosen.map((t) => t.title), ...(textbook ? [textbook.title] : [])],
+        sourceTitles: [...chosen.map((t) => t.title), ...added.map((a) => a.source.title), ...(textbook ? [textbook.title] : [])],
         createdAt: new Date().toISOString(),
         set,
         bookIds: books,
+        addedTitles: added.map((a) => a.source.title),
         focus,
         difficulty: { quiz: difficulty, written: difficulty },
       };
+      // Losing these only limits regenerating, which says so. It isn't worth losing the set over.
+      await saveAdded(rec.id, added).catch(() => {});
       await saveSet(rec);
       await refreshSaved();
       setActiveId(rec.id);
@@ -94,19 +97,22 @@ export function StudyTab() {
 
   return (
     <div class="stack">
+      <OpenPagePicker picker={picker} disabled={!!status} />
+
       <section class="card">
         <h2>Make a study set</h2>
-        <p class="muted small mode-note">Get a summary, flashcards and practice questions from the files you pick.</p>
-        <SourcePicker picker={picker} />
+        <p class="muted small mode-note">Get a summary, flashcards and practice questions from the files and videos you pick.</p>
+        <SourcePicker picker={picker} disabled={!!status} />
       </section>
 
       <BookPicker picker={picker} disabled={!!status} />
 
-      {chosen.length > 0 && (
+      {itemCount > 0 && (
         <section class="card">
           <h3>
-            {chosen.length} item{chosen.length > 1 ? "s" : ""} selected
+            {itemCount} item{itemCount > 1 ? "s" : ""} selected
           </h3>
+          <AddedList picker={picker} disabled={!!status} />
           <div class="grid3">
             <NumField label="Flashcards" value={counts.flashcards} onInput={(v) => setCounts({ ...counts, flashcards: v })} />
             <NumField label="Multiple choice" value={counts.multipleChoice} onInput={(v) => setCounts({ ...counts, multipleChoice: v })} />
@@ -131,9 +137,12 @@ export function StudyTab() {
               </button>
             </div>
           ) : (
-            <button class="primary" onClick={generate}>
-              Generate study set
-            </button>
+            <>
+              {!course && <p class="hint">Choose a course above to save this under.</p>}
+              <button class="primary" disabled={!course || picker.readingPage} onClick={generate}>
+                Generate study set
+              </button>
+            </>
           )}
         </section>
       )}
