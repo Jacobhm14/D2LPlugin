@@ -58,8 +58,8 @@ function QuizRun({ saved, questions, onCorrect, start }: Props & { start?: QuizS
           {!missed.length
             ? "You got every question right."
             : saved
-              ? "The ones you missed are saved in Review."
-              : "The ones you missed are still in Review."}
+              ? "The ones you missed are saved in the Tutor tab."
+              : "The ones you missed are still in the Tutor tab."}
         </p>
         <div class="row">
           {missed.length > 0 && (

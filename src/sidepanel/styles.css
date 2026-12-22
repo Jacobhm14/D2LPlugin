@@ -231,6 +231,17 @@ code { padding: 1px 5px; background: var(--sunken); border-radius: 4px; font-siz
 .terms dt { font-weight: 600; }
 .terms dd { margin: 0; }
 
+/* Each bullet and key term in a study set gets its own block, so long ones don't run together. */
+.notes .md :is(ul, ol) { padding: 0; list-style: none; }
+.notes .md li, .notes .terms > div { padding: 10px 12px; background: var(--sunken); border-radius: var(--radius); }
+.notes .md li { position: relative; padding-left: 32px; }
+.notes .md li + li { margin-top: 8px; }
+.notes .md li::before { position: absolute; left: 12px; color: var(--accent); font-weight: 600; content: "•"; }
+.notes .md ol > li::before { content: counter(list-item) "."; }
+.notes .md li code { background: var(--bg); }
+.notes .terms { gap: 8px; }
+.notes .terms dt { color: var(--accent); }
+
 .step-bar { height: 4px; border-radius: 2px; background: var(--sunken-hover); overflow: hidden; }
 .step-bar > div { height: 100%; background: var(--accent); transition: width 240ms ease-out; }
 

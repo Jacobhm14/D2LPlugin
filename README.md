@@ -3,7 +3,7 @@
 A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set up for Kennesaw State, `kennesaw.view.usg.edu`). It uses Claude to:
 
 - **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. You set the difficulty and can regenerate the questions at any time. Add your textbook PDFs and Claude checks the material against them, with page references.
-- **Review:** retry the quiz questions you missed, or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic and uses those missed questions to judge it.
+- **Tutor:** retry the quiz questions you missed, or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic and uses those missed questions to judge it.
 - **Plan:** read each course's syllabus plus D2L due dates and calendar events, then build a weekly study plan around your hours and commitments. Export it as an `.ics` file for Outlook.
 
 It reads D2L using your existing login, so you don't need an API key from your school. Claude runs on your own Claude plan (Pro or Max) through [Claude Code](https://code.claude.com/docs/en/setup) on your computer, so you don't need an Anthropic API key either.
@@ -38,7 +38,7 @@ After pulling changes, run `npm run build` again and click the reload icon on th
   - **Difficulty:** set the base difficulty of quiz and written questions (easy, medium, hard or mixed). Your last choice is remembered.
   - **Picking up where you left off:** a quiz keeps your place and your score, and written questions keep your answers and grades, even if you close the panel.
   - **Replace these questions:** in a set's Quiz or Written view, get new questions in place of the old ones, with a new difficulty or number if you like. This rereads the original course files, so they need to still be in the course. Pages, videos and files you added are kept with the set.
-- **Review tab:** two parts.
+- **Tutor tab:** two parts.
   - **Missed questions:** quiz questions you got wrong, by course. Answer one correctly here and it's cleared. **Work on these with the tutor** sets up a tutoring session with the files they came from.
   - **Master a topic:** pick files, pages or videos the same way as in Study, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, starting with parts you missed in quizzes, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Missed quiz questions can lower your starting level in a part until you answer right without help. After that, levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later, and the list can be narrowed to one course. Each answer is one Claude request.
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download for Outlook**:

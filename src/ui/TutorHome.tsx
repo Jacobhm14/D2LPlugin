@@ -28,7 +28,7 @@ const PHASE_LABELS: Record<Phase, string> = {
 };
 
 interface Props {
-  /** False while another tab, or the other part of Review, is showing. */
+  /** False while another tab, or the other part of this one, is showing. */
   visible: boolean;
   /** All missed quiz questions, from every course. */
   missed: MissedQuestion[];

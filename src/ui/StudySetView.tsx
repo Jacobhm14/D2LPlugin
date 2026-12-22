@@ -43,7 +43,7 @@ export function StudySetView({ saved }: { saved: SavedSet }) {
 
 function Summary({ set }: { set: StudySet }) {
   return (
-    <div class="stack">
+    <div class="stack notes">
       <Markdown text={set.summary} />
       {set.keyTerms.length > 0 && (
         <section class="section">
