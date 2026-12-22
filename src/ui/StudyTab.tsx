@@ -3,15 +3,26 @@ import { generateStudySet } from "../lib/claude";
 import { flattenTopics, type ContentModule, type Course, type Topic } from "../lib/d2l";
 import { extractSource, type ExtractedSource } from "../lib/extract";
 import { deleteSet, listSets, newId, saveSet, type SavedSet } from "../lib/library";
+import { cleanTitle, pageKey, readOpenPage } from "../lib/open-page";
 import { findPassages } from "../lib/textbooks";
 import { deleteTutorSession, LEVEL_NAMES, listTutorSessions, overallProgress, startTutor, type Phase, type TutorSession } from "../lib/tutor";
 import { CourseSelect } from "./CourseSelect";
 import { errorMessage, useApp } from "./hooks";
+import { OpenPageCard, topicFileKind } from "./OpenPageCard";
 import { StudySetView } from "./StudySetView";
 import { TextbookPanel } from "./TextbookPanel";
 import { TutorView } from "./TutorView";
 
 type Mode = "set" | "tutor";
+
+/** Something to study that isn't in the course's content list: an open page, a video or a local file. */
+interface AddedSource {
+  /** The page it came from, or the file's name. */
+  key: string;
+  source: ExtractedSource;
+}
+
+const FILE_TYPES = ".pdf,.pptx,.docx,.txt,.md,.html,.vtt,.srt,.png,.jpg,.jpeg";
 
 const PHASE_LABELS: Record<Phase, string> = {
   diagnostic: "Finding your level",
@@ -21,11 +32,17 @@ const PHASE_LABELS: Record<Phase, string> = {
 };
 
 export function StudyTab() {
-  const { d2l, settings, pageContext, courses, goTo } = useApp();
+  const { d2l, settings, pageContext, openTab, courses, goTo } = useApp();
   const [course, setCourse] = useState<Course | null>(null);
   const [toc, setToc] = useState<ContentModule[] | null>(null);
   const [tocError, setTocError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [added, setAdded] = useState<AddedSource[]>([]);
+  /** D2L topics whose page was checked for videos. */
+  const [checkedTopics, setCheckedTopics] = useState<Set<number>>(new Set());
+  const [readingPage, setReadingPage] = useState(false);
+  const [pageProblem, setPageProblem] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [counts, setCounts] = useState({ flashcards: 15, multipleChoice: 10, shortAnswer: 3 });
   const [focus, setFocus] = useState("");
   const [mode, setMode] = useState<Mode>("set");
@@ -40,6 +57,8 @@ export function StudyTab() {
   const [tutoring, setTutoring] = useState<TutorSession | null>(null);
   const [sessions, setSessions] = useState<TutorSession[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  /** Topic to select once its course has loaded. */
+  const pendingTopic = useRef<number | null>(null);
 
   const refreshSaved = () => listSets().then(setSaved);
   const refreshSessions = () => listTutorSessions().then(setSessions);
@@ -65,12 +84,15 @@ export function StudyTab() {
       .getToc(course.id)
       .then((t) => {
         setToc(t);
-        if (pageContext?.courseId === course.id && pageContext.topicId) {
-          setSelected(new Set([pageContext.topicId]));
-        }
+        const open = pendingTopic.current ?? (pageContext?.courseId === course.id ? pageContext.topicId : null);
+        pendingTopic.current = null;
+        if (flattenTopics(t).some((x) => x.id === open && readable(x))) setSelected(new Set([open!]));
       })
       .catch((e) => setTocError(errorMessage(e)));
   }, [course?.id]);
+
+  const openKey = openTab && pageKey(openTab.url);
+  useEffect(() => setPageProblem(null), [openKey]);
 
   const toggle = (id: number) => {
     const s = new Set(selected);
@@ -80,10 +102,65 @@ export function StudyTab() {
 
   const topics = toc ? flattenTopics(toc) : [];
   const chosen = topics.filter((t) => selected.has(t.id));
+  const openTopic = (pageContext?.courseId === course?.id && topics.find((t) => t.id === pageContext?.topicId)) || null;
+  const itemCount = chosen.length + added.length;
+
+  const add = (key: string, sources: ExtractedSource[]) =>
+    setAdded((prev) => [...prev.filter((a) => a.key !== key), ...sources.map((source) => ({ key, source }))]);
+
+  /** Selects the page open in the browser. D2L files are ticked in the list; anything else is read now. */
+  async function takeOpenPage() {
+    if (!openTab || !openKey) return;
+    const tab = openTab;
+    setReadingPage(true);
+    setPageProblem(null);
+    let ticked = false;
+    try {
+      let topic = openTopic;
+      if (pageContext?.topicId && !topic) {
+        const { courseId, topicId } = pageContext;
+        topic = flattenTopics(await d2l.getToc(courseId)).find((t) => t.id === topicId) ?? null;
+        const c = courses?.find((x) => x.id === courseId);
+        if (c && c.id !== course?.id) {
+          pendingTopic.current = topicId;
+          setCourse(c);
+        }
+      }
+      if (topic && readable(topic)) {
+        const { id } = topic;
+        ticked = true;
+        setSelected((prev) => new Set(prev).add(id));
+        if (!mayHoldVideo(topic)) return;
+        // The page's text comes from its file, but its videos are only on the open page.
+        setCheckedTopics((prev) => new Set(prev).add(id));
+      }
+      const title = topic?.title ?? cleanTitle(tab.title);
+      const sources = await readOpenPage(tab, { title, d2lOrigin: settings.d2lOrigin, videosOnly: ticked });
+      if (sources.length) add(openKey, sources);
+    } catch (e) {
+      const text = errorMessage(e);
+      setPageProblem(ticked ? `The page's text was added, but not its video. ${text}` : text);
+    } finally {
+      setReadingPage(false);
+    }
+  }
+
+  async function addFiles(files: File[]) {
+    setFileError(null);
+    const problems: string[] = [];
+    for (const f of files) {
+      try {
+        add(f.name, [await extractSource(f.name, { blob: f, contentType: f.type, fileName: f.name }, null)]);
+      } catch (e) {
+        problems.push(errorMessage(e));
+      }
+    }
+    setFileError(problems.join(" ") || null);
+  }
 
   /** Reads the chosen files, then finds the textbook pages that go with them. */
   async function readSources(courseId: number, about: string, signal: AbortSignal) {
-    const sources: ExtractedSource[] = [];
+    const sources = added.map((a) => a.source);
     for (const [i, t] of chosen.entries()) {
       setStatus(`Reading ${i + 1} of ${chosen.length}: ${t.title}`);
       const file = await d2l.getTopicFile(courseId, t.id);
@@ -100,7 +177,7 @@ export function StudyTab() {
   }
 
   async function generate() {
-    if (!course || !chosen.length) return;
+    if (!course || !itemCount) return;
     if (settings.connection === "apiKey" && !settings.apiKey) {
       goTo("settings");
       return;
@@ -130,7 +207,7 @@ export function StudyTab() {
         courseId: course.id,
         courseName: course.name,
         topicIds: chosen.map((t) => t.id),
-        sourceTitles: [...chosen.map((t) => t.title), ...(textbook ? [textbook.title] : [])],
+        sourceTitles: [...added.map((a) => a.source.title), ...chosen.map((t) => t.title), ...(textbook ? [textbook.title] : [])],
         createdAt: new Date().toISOString(),
         set,
       };
@@ -184,6 +261,18 @@ export function StudyTab() {
 
   return (
     <div class="stack">
+      <OpenPageCard
+        topic={openTopic}
+        added={
+          added.some((a) => a.key === openKey) ||
+          (!!openTopic && selected.has(openTopic.id) && (!mayHoldVideo(openTopic) || checkedTopics.has(openTopic.id)))
+        }
+        reading={readingPage}
+        disabled={!!status}
+        problem={pageProblem}
+        onUse={takeOpenPage}
+      />
+
       <section class="card">
         <h2>What do you want to do?</h2>
         <div class="segmented" role="group" aria-label="Study mode">
@@ -196,7 +285,7 @@ export function StudyTab() {
         </div>
         <p class="muted small mode-note">
           {mode === "set"
-            ? "Get a summary, flashcards and practice questions from the files you pick."
+            ? "Get a summary, flashcards and practice questions from the files and videos you pick."
             : "A Socratic tutor finds your level, then teaches by asking one question at a time until you've mastered every part."}
         </p>
         <CourseSelect value={course} onChange={setCourse} />
@@ -204,9 +293,6 @@ export function StudyTab() {
         {tocError && <p class="error">{tocError}</p>}
         {toc && (
           <>
-            {pageContext?.courseId === course?.id && pageContext?.topicId && (
-              <p class="hint">The topic open in your D2L tab is selected.</p>
-            )}
             <div class="tree" role="group" aria-label="Course content">
               {toc.length === 0 && <p class="muted">This course has no content yet.</p>}
               {toc.map((m) => (
@@ -215,6 +301,22 @@ export function StudyTab() {
             </div>
           </>
         )}
+        <label class={status ? "secondary file-button add-file disabled" : "secondary file-button add-file"}>
+          <input
+            type="file"
+            accept={FILE_TYPES}
+            multiple
+            disabled={!!status}
+            onChange={(e) => {
+              const files = [...(e.currentTarget.files ?? [])];
+              e.currentTarget.value = ""; // Lets the same file be picked again after a problem.
+              if (files.length) void addFiles(files);
+            }}
+          />
+          Add a file
+        </label>
+        <p class="muted small add-file-note">Slides, notes, or a video's transcript or caption file (.vtt, .srt).</p>
+        {fileError && <p class="error">{fileError}</p>}
       </section>
 
       {course && (
@@ -223,11 +325,32 @@ export function StudyTab() {
         </section>
       )}
 
-      {chosen.length > 0 && (
+      {itemCount > 0 && (
         <section class="card">
           <h3>
-            {chosen.length} item{chosen.length > 1 ? "s" : ""} selected
+            {itemCount} item{itemCount > 1 ? "s" : ""} selected
           </h3>
+          {added.length > 0 && (
+            <ul class="list added-list">
+              {added.map((a) => (
+                <li key={a.key + a.source.title} class="row">
+                  <span class="grow">
+                    {a.source.title}
+                    {a.source.note && <span class="muted small block">{a.source.note}</span>}
+                  </span>
+                  <button
+                    class="icon"
+                    title="Remove"
+                    aria-label={`Remove ${a.source.title}`}
+                    disabled={!!status}
+                    onClick={() => setAdded(added.filter((x) => x !== a))}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {mode === "tutor" ? (
             <>
               <label class="field">
@@ -274,9 +397,12 @@ export function StudyTab() {
               </button>
             </div>
           ) : (
-            <button class="primary" onClick={generate}>
-              {mode === "tutor" ? "Start tutoring" : "Generate study set"}
-            </button>
+            <>
+              {!course && <p class="hint">Choose a course above to save this under.</p>}
+              <button class="primary" disabled={!course || readingPage} onClick={generate}>
+                {mode === "tutor" ? "Start tutoring" : "Generate study set"}
+              </button>
+            </>
           )}
         </section>
       )}
@@ -410,14 +536,20 @@ function ModuleNode(props: {
   );
 }
 
+/** D2L can hand over the file. Videos and links have to be open in the browser to be read. */
 function readable(t: Topic): boolean {
-  return t.type === "File";
+  return t.type === "File" && topicFileKind(t) !== "video";
+}
+
+/** Pages written in D2L often have a video in them; slides and documents don't. */
+function mayHoldVideo(t: Topic): boolean {
+  return ["html", "unknown"].includes(topicFileKind(t));
 }
 
 function TopicRow({ topic, checked, toggle }: { topic: Topic; checked: boolean; toggle: (id: number) => void }) {
   const ok = readable(topic);
   return (
-    <label class={ok ? "topic" : "topic disabled"} title={ok ? "" : "Links to outside sites can't be read yet"}>
+    <label class={ok ? "topic" : "topic disabled"} title={ok ? "" : "Open this in your browser, then use the button at the top"}>
       <input type="checkbox" checked={checked} disabled={!ok} onChange={() => toggle(topic.id)} />
       <span>{topic.title}</span>
     </label>

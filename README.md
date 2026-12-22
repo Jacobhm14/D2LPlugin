@@ -29,7 +29,10 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 
 ## Using it
 
-- **Study tab:** choose a course, expand modules and tick the files you want. If you're viewing a topic in D2L, it's preselected. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
+- **Study tab:** choose a course, expand modules and tick the files you want. Set how many cards and questions you want, then **Generate study set**. Sets are saved, so reopening one costs nothing.
+  - **The page you're on:** whatever is open in your browser shows at the top of the tab. Click **Use these slides**, **Use this page** or **Use this video** to select it without finding it in the list. It works for D2L content topics, and for web pages and PDFs outside D2L (Chrome asks before the extension reads a new site). D2L quizzes and assignments are never offered.
+  - **Lecture videos:** open the video in D2L or MediaSpace and click **Use this video**. Claude can't watch video, so it works from the captions, and the summary gives the time where each topic starts. KSU MediaSpace captions uploads automatically. If a video has no captions, use **Add a file** with a transcript or caption file (.vtt or .srt).
+  - **Add a file:** use slides, notes or a transcript saved on your computer.
   - **Textbooks:** click **Add textbook PDF** to add books to a course. The PDF's text is stored in this browser, and only the pages that match your selected files are sent to Claude (up to about 30,000 tokens per study set or tutoring session). The PDF needs selectable text; scans have to go through OCR first. If a PDF has no printed page numbers, citations say "PDF p. N".
   - **Master a topic:** pick files, optionally name a topic, and choose a target level. The tutor asks a few questions to find your level, then teaches by asking, and finishes with a mixed assessment. The skill map shows your level from 0 to 5 in each part. Levels only rise on repeated right answers, at least one without help. Sessions save after every turn, so you can close the panel and pick up later. Each answer is one Claude request.
 - **Planner tab:** choose the week, check which syllabus file each course should use (it guesses from titles like "Syllabus" or "Schedule"), and click **Build weekly plan**. Each syllabus is read once and remembered. Remove any block you don't want, then **Download .ics for Outlook**:
@@ -39,7 +42,7 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 
 ## Supported files
 
-PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), PowerPoint (.pptx, including speaker notes), HTML pages, plain text and images. Links to outside sites (YouTube, publisher sites) aren't read yet.
+PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), PowerPoint (.pptx, including speaker notes), HTML pages, plain text, caption files (.vtt, .srt) and images. Videos and links to outside sites can be used while they're open in your browser. Google Docs and Slides, Office on the web and YouTube videos can't be read directly; download the file or transcript and add it.
 
 ## Development
 
@@ -62,6 +65,7 @@ Code layout:
 | --- | --- |
 | `src/lib/d2l.ts` | Brightspace API client (courses, content, files, due items, calendar) using the browser session |
 | `src/lib/extract.ts` | Converts D2L files into Claude content blocks |
+| `src/lib/open-page.ts`, `src/lib/captions.ts` | Reads the page or video open in the browser, and turns captions into transcripts |
 | `src/lib/claude.ts` | Claude calls with structured outputs: study sets, grading, syllabus digests, weekly plans |
 | `src/lib/claude-code.ts` | Sends requests to Claude Code through the helper, so they use your Claude plan |
 | `native/*` | The helper Chrome starts to run Claude Code, and its installer (`npm run connect`) |

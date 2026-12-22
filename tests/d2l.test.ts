@@ -47,6 +47,9 @@ describe("d2l", () => {
 
   it("reads course and topic ids from D2L URLs", () => {
     expect(parseContentUrl("https://x/d2l/le/content/12345/viewContent/678/View")).toEqual({ courseId: 12345, topicId: 678 });
+    expect(parseContentUrl("https://x/d2l/le/content/12345/fullscreen/678/View")).toEqual({ courseId: 12345, topicId: 678 });
+    expect(parseContentUrl("https://x/d2l/le/lessons/12345/topics/678")).toEqual({ courseId: 12345, topicId: 678 });
+    expect(parseContentUrl("https://x/d2l/le/lessons/12345/units/9")).toEqual({ courseId: 12345, topicId: null });
     expect(parseContentUrl("https://x/d2l/home/12345")).toEqual({ courseId: 12345, topicId: null });
     expect(parseContentUrl("https://x/d2l/home")).toBeNull();
   });

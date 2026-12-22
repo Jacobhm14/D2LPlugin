@@ -127,6 +127,11 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .topic input { margin-top: 3px; }
 
 /* Study */
+.open-page-title { display: block; overflow-wrap: anywhere; }
+.open-page-problem { margin: 8px 0 0; }
+.add-file { margin-top: 12px; }
+.add-file-note { margin: 4px 0 0; }
+.added-list { margin-bottom: 12px; overflow-wrap: anywhere; }
 .segmented { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .segmented button {
   flex: 1; border: 0; background: var(--surface); color: var(--muted); padding: 6px 4px;

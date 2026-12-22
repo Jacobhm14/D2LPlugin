@@ -175,9 +175,14 @@ export function findSyllabusTopics(modules: ContentModule[]): Topic[] {
     .slice(0, 5);
 }
 
-/** Parses a viewContent URL like /d2l/le/content/123/viewContent/456/View */
+/**
+ * Parses a content URL: /d2l/le/content/123/viewContent/456/View, its fullscreen version, or
+ * /d2l/le/lessons/123/topics/456 in the newer content view.
+ */
 export function parseContentUrl(url: string): { courseId: number; topicId: number | null } | null {
-  const m = url.match(/\/d2l\/le\/content\/(\d+)(?:\/viewContent\/(\d+))?/);
+  const m =
+    url.match(/\/d2l\/le\/content\/(\d+)(?:\/(?:viewContent|fullscreen)\/(\d+))?/) ??
+    url.match(/\/d2l\/le\/lessons\/(\d+)(?:\/topics\/(\d+))?/);
   if (m) return { courseId: Number(m[1]), topicId: m[2] ? Number(m[2]) : null };
   const home = url.match(/\/d2l\/home\/(\d+)/);
   if (home) return { courseId: Number(home[1]), topicId: null };

@@ -1,6 +1,7 @@
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import type { Course, D2LClient } from "../lib/d2l";
+import type { OpenTab } from "../lib/open-page";
 import type { Settings } from "../lib/storage";
 
 export interface AppCtx {
@@ -12,6 +13,8 @@ export interface AppCtx {
   reloadCourses: () => void;
   /** Course/topic of the D2L page open in the active tab, if any. */
   pageContext: { courseId: number; topicId: number | null } | null;
+  /** The web page in the active tab, in or outside D2L. */
+  openTab: OpenTab | null;
   goTo: (tab: TabId) => void;
 }
 

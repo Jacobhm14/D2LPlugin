@@ -4,6 +4,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import JSZip from "jszip";
+import { cuesToTranscript, parseCaptions } from "./captions";
 import type { FileResult } from "./d2l";
 
 export type SourceBlock = Anthropic.Beta.BetaContentBlockParam;
@@ -28,6 +29,8 @@ export function detectKind(contentType: string, fileName: string | null, url: st
   if (ct.includes("wordprocessingml") || name.endsWith(".docx")) return "docx";
   if (ct.includes("presentationml") || name.endsWith(".pptx")) return "pptx";
   if (ct.includes("html") || /\.html?$/.test(name)) return "html";
+  if (ct.includes("text/vtt") || /\.(vtt|srt)$/.test(name)) return "captions";
+  if (ct.startsWith("video/") || ct.startsWith("audio/") || /\.(mp4|m4v|mov|webm|avi|wmv|mp3|m4a|wav)$/.test(name)) return "video";
   if (/image\/(png|jpe?g|gif|webp)/.test(ct) || /\.(png|jpe?g|gif|webp)$/.test(name)) return "image";
   if (ct.startsWith("text/") || /\.(txt|md|csv)$/.test(name)) return "text";
   return "unknown";
@@ -106,7 +109,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(bin);
 }
 
-function textSource(title: string, text: string, note?: string): ExtractedSource {
+export function textSource(title: string, text: string, note?: string): ExtractedSource {
   let body = text;
   let n = note;
   if (body.length > MAX_TEXT_CHARS) {
@@ -175,9 +178,16 @@ export async function extractSource(title: string, file: FileResult, url: string
       return textSource(title, htmlToText(await file.blob.text()));
     case "text":
       return textSource(title, await file.blob.text());
+    case "captions": {
+      const cues = parseCaptions(await file.blob.text());
+      if (!cues.length) throw new Error(`"${title}" has no captions in it.`);
+      return textSource(`${title} (video transcript)`, cuesToTranscript(cues));
+    }
+    case "video":
+      throw new Error(`"${title}" is a video. Open it in D2L, then click Use this video at the top of the Study tab.`);
     default:
       throw new Error(
-        `"${title}" is a file type I can't read yet (${file.contentType || "unknown type"}). PDF, Word, PowerPoint, HTML, text and images work.`,
+        `"${title}" is a file type I can't read yet (${file.contentType || "unknown type"}). PDF, Word, PowerPoint, HTML, text, caption files and images work.`,
       );
   }
 }
