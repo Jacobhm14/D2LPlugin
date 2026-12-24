@@ -5,7 +5,7 @@
  * The Google client ID that comes with the extension (README, "Sync between devices"). It isn't a secret.
  * With one here, syncing takes a single click. While it's empty, Settings asks for one.
  */
-export const CLIENT_ID: string = "";
+export const CLIENT_ID: string = "633144558064-34gdfadir583e07lbvcbjo1n68ft1l6g.apps.googleusercontent.com";
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const FILES = "https://www.googleapis.com/drive/v3/files";
