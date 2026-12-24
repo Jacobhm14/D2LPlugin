@@ -1,11 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 import { MODEL_LABELS, testApiKey } from "../lib/claude";
 import { clearAllData, loadUsage, resetUsage, type ModelId, type Settings, type Theme, type Usage } from "../lib/storage";
+import { syncNow } from "../lib/sync";
 import { errorMessage, useApp, type SettingsPart } from "./hooks";
 import { NumField } from "./NumField";
 import { Segmented } from "./parts";
 import { PlanConnection } from "./PlanConnection";
+import { SyncSection } from "./SyncSection";
 import { MemorySettings } from "./Textbooks";
+import { useSyncState } from "./useSync";
 
 interface Message {
   ok: boolean;
@@ -36,8 +39,9 @@ export function SettingsTab(props: { visible: boolean; part: SettingsPart; onPar
         ]}
       />
       {/* Both stay mounted, so nothing half-typed is lost when switching. */}
-      <div hidden={part !== "memory"}>
+      <div class="stack" hidden={part !== "memory"}>
         <MemorySettings />
+        <SyncSection />
       </div>
       <div class="stack" hidden={part !== "general"}>
         <p class="muted">Changes save as you make them.</p>
@@ -245,14 +249,30 @@ function AddressSection() {
 
 function DataSection({ visible }: { visible: boolean }) {
   const { settings } = useApp();
+  const synced = useSyncState()?.on;
   const [usage, setUsage] = useState<Usage | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [result, setResult] = useState<Message | null>(null);
 
   // The tab stays mounted, and requests are made elsewhere, so count again whenever it's shown.
   useEffect(() => {
     if (visible) void loadUsage().then(setUsage);
   }, [visible]);
+
+  async function deleteAll() {
+    setDeleting(true);
+    try {
+      // What's only on another device so far has to be here to be deleted too. Otherwise it would arrive later.
+      if (synced) await syncNow();
+      await clearAllData();
+      setUsage(await loadUsage());
+      setConfirming(false);
+      setResult({ ok: true, text: "Study data deleted. To remove textbooks too, delete them under Memory." });
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const thousands = (n: number) => `${Math.round(n / 1000).toLocaleString()}K`;
   return (
@@ -291,21 +311,13 @@ function DataSection({ visible }: { visible: boolean }) {
         <div class="card" role="group" aria-label="Delete saved study data?">
           <p>
             <strong>Delete all saved study data?</strong> This removes study sets, tutoring sessions, plans, syllabus notes and
-            missed questions. Settings and textbooks stay.
+            missed questions{synced && ", here and on your other synced devices"}. Settings and textbooks stay.
           </p>
           <div class="row">
-            <button
-              class="danger"
-              onClick={async () => {
-                await clearAllData();
-                setUsage(await loadUsage());
-                setConfirming(false);
-                setResult({ ok: true, text: "Study data deleted. To remove textbooks too, delete them under Memory." });
-              }}
-            >
-              Delete study data
+            <button class="danger" disabled={deleting} onClick={deleteAll}>
+              {deleting ? "Deleting…" : "Delete study data"}
             </button>
-            <button class="secondary" onClick={() => setConfirming(false)}>
+            <button class="secondary" disabled={deleting} onClick={() => setConfirming(false)}>
               Keep it
             </button>
           </div>

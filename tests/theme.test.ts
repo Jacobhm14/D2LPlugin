@@ -11,11 +11,12 @@ describe("theme", () => {
   });
 
   it("defaults for older settings and survives deleting study data", async () => {
-    let data: Record<string, unknown> = { settings: { apiKey: "k" }, studySets: { a: 1 } };
+    const data: Record<string, unknown> = { settings: { apiKey: "k" }, studySets: { a: 1 } };
     const local = {
       get: async (key: string) => ({ [key]: data[key] }),
       set: async (items: object) => void Object.assign(data, items),
-      clear: async () => void (data = {}),
+      getKeys: async () => Object.keys(data),
+      remove: async (keys: string[]) => keys.forEach((k) => delete data[k]),
     };
     vi.stubGlobal("chrome", { storage: { local } });
 
@@ -23,7 +24,8 @@ describe("theme", () => {
     expect(settings.theme).toBe("system");
     await saveSettings({ ...settings, theme: "light" });
     await clearAllData();
-    expect(data).toEqual({ settings: { ...settings, theme: "light" } });
+    // What was deleted is noted, so synced devices delete it too.
+    expect(data).toEqual({ settings: { ...settings, theme: "light" }, "changed:studySets": { a: expect.any(Number) } });
     vi.unstubAllGlobals();
   });
 });

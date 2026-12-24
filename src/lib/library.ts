@@ -1,8 +1,8 @@
-// Saved study sets, missed questions, syllabus digests and plans (all local).
+// Saved study sets, missed questions, syllabus digests and plans (all local, and synced if that's on).
 import type { ExtractedSource } from "./extract";
 import { deleteProgress } from "./progress";
 import type { StudySet, SyllabusDigest, WeekPlan } from "./schemas";
-import { changeCollection, loadCollection, putInCollection, removeFromCollection } from "./storage";
+import { addedKey, changeCollection, loadCollection, locked, putInCollection, removeFromCollection, writeStamped } from "./storage";
 
 /** How hard generated questions should be. "mixed" spreads them from easy to hard. */
 export type Difficulty = "easy" | "medium" | "hard" | "mixed";
@@ -76,15 +76,16 @@ export const saveSet = (s: SavedSet) => putInCollection(SETS, s.id, s);
 export async function deleteSet(id: string): Promise<void> {
   await removeFromCollection(SETS, id);
   await deleteProgress(id);
-  await chrome.storage.local.remove(addedKey(id));
+  await locked(async () => {
+    await writeStamped("addedSources", id);
+    await chrome.storage.local.remove(addedKey(id));
+  });
 }
 
 // Added pages, videos and files can't be downloaded again, so they're kept for new questions and the tutor.
-// Each set has its own key because they can be large.
-const addedKey = (setId: string) => `addedSources:${setId}`;
 
 export async function saveAdded(setId: string, added: AddedSource[]): Promise<void> {
-  if (added.length) await chrome.storage.local.set({ [addedKey(setId)]: added });
+  if (added.length) await locked(() => writeStamped("addedSources", setId, { [addedKey(setId)]: added }));
 }
 
 export async function loadAdded(setId: string): Promise<AddedSource[]> {
@@ -94,7 +95,7 @@ export async function loadAdded(setId: string): Promise<AddedSource[]> {
 
 export function recordMiss(from: SavedSet, q: MissedQuestion["question"], picked: number): Promise<void> {
   const id = `${from.id}:${q.question.slice(0, 80)}`;
-  return changeCollection<MissedQuestion>(MISSED, (c) => {
+  return changeCollection<MissedQuestion>(MISSED, id, (c) => {
     c[id] = {
       id,
       setId: from.id,

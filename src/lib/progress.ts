@@ -115,8 +115,8 @@ export function restoreWritten(stored: unknown, count: number, revision?: string
 // Reads wait for the last write, so leaving and coming straight back shows the last step.
 let lastChange: Promise<unknown> = Promise.resolve();
 
-function changeProgress(edit: (c: Record<string, StudyProgress>) => void): Promise<void> {
-  const done = changeCollection<StudyProgress>(PROGRESS, edit);
+function changeProgress(id: string, edit: (c: Record<string, StudyProgress>) => void): Promise<void> {
+  const done = changeCollection<StudyProgress>(PROGRESS, id, edit);
   lastChange = done.catch(() => {});
   return done;
 }
@@ -132,12 +132,12 @@ export async function loadQuiz(saved: SetRef, questions: Questions): Promise<Qui
 }
 
 export const saveQuiz = (saved: SetRef, state: QuizState): Promise<void> =>
-  changeProgress((c) => void (c[saved.id] = { ...c[saved.id], quiz: { ...state, revision: saved.revision?.quiz } }));
+  changeProgress(saved.id, (c) => void (c[saved.id] = { ...c[saved.id], quiz: { ...state, revision: saved.revision?.quiz } }));
 
 /** Saves only the answers given, so it can't undo a change to another question. */
 function saveAnswers(saved: SetRef, typed: Record<number, string>): Promise<void> {
   const revision = saved.revision?.written;
-  return changeProgress((c) => {
+  return changeProgress(saved.id, (c) => {
     const old = c[saved.id]?.written;
     const answers = old?.answers && old.revision === revision ? old.answers : {};
     for (const [i, answer] of Object.entries(typed)) answers[Number(i)] = { ...answers[Number(i)], answer };
@@ -150,7 +150,7 @@ function saveAnswers(saved: SetRef, typed: Record<number, string>): Promise<void
  * regenerated, and the grade is dropped.
  */
 function saveChecked(saved: SetRef, i: number, checked: CheckedAnswer): Promise<void> {
-  return changeProgress((c) => {
+  return changeProgress(saved.id, (c) => {
     const written = c[saved.id]?.written;
     if (!written || written.revision !== saved.revision?.written) return;
     const entry = written.answers[i];

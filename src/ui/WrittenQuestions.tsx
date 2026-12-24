@@ -3,7 +3,7 @@ import { gradeShortAnswer } from "../lib/claude";
 import type { SavedSet } from "../lib/library";
 import { answerSaver, checkAnswer, loadWritten, type CheckedAnswer, type WrittenAnswer, type WrittenStart } from "../lib/progress";
 import type { Grade, StudySet } from "../lib/schemas";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, useProgressArrivals } from "./hooks";
 
 const VERDICTS: Record<Grade["verdict"], string> = {
   correct: "Correct",
@@ -14,8 +14,9 @@ const VERDICTS: Record<Grade["verdict"], string> = {
 type Props = { saved: SavedSet; questions: StudySet["shortAnswer"] };
 
 export function WrittenQuestions({ saved, questions }: Props) {
-  // Regenerated questions get a new key, so nothing carries over from the old ones.
-  return <SavedAnswers key={`${saved.id}:${saved.revision?.written ?? ""}`} saved={saved} questions={questions} />;
+  const arrivals = useProgressArrivals(saved.id);
+  // Regenerated questions get a new key, so nothing carries over from the old ones. So do answers from another device.
+  return <SavedAnswers key={`${saved.id}:${saved.revision?.written ?? ""}:${arrivals}`} saved={saved} questions={questions} />;
 }
 
 function SavedAnswers({ saved, questions }: Props) {

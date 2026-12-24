@@ -1,7 +1,8 @@
 // Reads course files, plus the textbook pages that go with them, into content for Claude.
 import type { D2LClient, Topic } from "./d2l";
 import { extractSource, type ExtractedSource } from "./extract";
-import { findPassages, listTextbooks, type CourseItem } from "./textbooks";
+import { listTextbooks } from "./textbook-store";
+import { findPassages, type CourseItem } from "./textbooks";
 
 interface SourceRequest {
   courseId: number;

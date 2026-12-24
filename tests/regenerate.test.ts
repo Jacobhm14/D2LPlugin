@@ -8,7 +8,8 @@ vi.mock("../src/lib/claude-code", async (original) => ({
 }));
 const listTextbooks = vi.hoisted(() => vi.fn<(courseId?: number) => Promise<TextbookInfo[]>>());
 const findPassages = vi.hoisted(() => vi.fn<typeof import("../src/lib/textbooks").findPassages>());
-vi.mock("../src/lib/textbooks", () => ({ listTextbooks, findPassages })); // There's no IndexedDB here.
+vi.mock("../src/lib/textbooks", () => ({ findPassages }));
+vi.mock("../src/lib/textbook-store", () => ({ listTextbooks })); // There's no IndexedDB here.
 
 import { generateStudySet, type QuestionSection } from "../src/lib/claude";
 import { D2LClient, type Topic } from "../src/lib/d2l";
@@ -17,7 +18,7 @@ import { deleteSet, listSets, loadAdded, saveAdded, saveSet, type Difficulty, ty
 import { getRegeneration, loadBaseDifficulty, regenerateQuestions, saveBaseDifficulty, watchRegenerations } from "../src/lib/regenerate";
 import type { StudySet } from "../src/lib/schemas";
 import { DEFAULT_SETTINGS } from "../src/lib/storage";
-import type { TextbookInfo } from "../src/lib/textbooks";
+import type { TextbookInfo } from "../src/lib/textbook-store";
 
 const mc = (question: string): StudySet["multipleChoice"][number] => ({
   question, options: ["right", "b", "c", "d"], answerIndex: 0, explanation: "", difficulty: "easy",
