@@ -59,7 +59,7 @@ Do this part once:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name), then turn on the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) for it.
 2. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**. Enter a name and your email, and choose **External** as the audience.
-3. Under **Audience**, click **Publish app**. Otherwise Google only lets listed test users in, and signs them out every seven days. The extension only asks for its own Drive folder, so Google doesn't need to review it.
+3. Under **Branding**, fill in the app name, support email, homepage and privacy policy link, and list the links' domain under **Authorized domains**. This repository's page and its [PRIVACY.md](PRIVACY.md) work, with `github.com` as the domain. Leave the logo empty, since adding one means Google has to review the app. Then, under **Audience**, click **Publish app**. Otherwise Google only lets listed test users in, and signs them out every seven days. The extension only asks for its own Drive folder, so Google doesn't need to review it.
 4. Under **Clients**, create a client of type **Web application** and keep its page open.
 5. Put its client ID in `CLIENT_ID` in `src/lib/google.ts` and run `npm run build`. It ends in `.apps.googleusercontent.com`, and it isn't a secret; you don't need the client secret. Every copy built from then on has it. If you skip this step, Settings asks for the ID on each device instead.
 
@@ -122,6 +122,7 @@ Code layout:
 
 ## Notes
 
+- What the extension stores and sends is described in the [privacy policy](PRIVACY.md).
 - Use it in line with your courses' AI policies. It's built for studying your own materials, not for graded quizzes or assignments.
 - On a Claude plan, requests count toward the same usage limits as Claude and Claude Code. The extension never sees your Claude login, and Claude Code runs with all its tools turned off.
 - Using your plan this way is for running the extension yourself. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) developers to offer Claude.ai login in their own products or route requests through users' plans, so if you publish this for others, use API keys or get Anthropic's approval.
