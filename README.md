@@ -1,6 +1,6 @@
 # D2L Study & Planner
 
-A personal Chrome/Edge extension that adds a side panel to D2L Brightspace (set up for Kennesaw State, `kennesaw.view.usg.edu`). It uses Claude to:
+A personal Chrome/Edge extension that adds a side panel to D2L Brightspace. It uses Claude to:
 
 - **Study:** pick lectures, slides, readings or notes from any course and get a summary, key terms, flashcards, a multiple-choice quiz and written questions that Claude grades. You set the difficulty and can regenerate the questions at any time. Add your textbook PDFs once, and every study set and tutoring session in that course draws on the matching chapters, with page references.
 - **Tutor:** retry the quiz questions you missed, or choose **Master a topic** to work with a Socratic tutor that tracks your level in each part of the topic and uses those missed questions to judge it.
