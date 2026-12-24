@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { redirectAddress } from "../lib/google";
+import { CLIENT_ID, hasOwnAddress, redirectAddress } from "../lib/google";
 import { connect, disconnect, syncNow, type SyncState } from "../lib/sync";
 import { errorMessage } from "./hooks";
 import { Icon } from "./parts";
@@ -30,13 +30,11 @@ export function SyncSection() {
 }
 
 function Setup({ clientId }: { clientId: string }) {
-  const [id, setId] = useState(clientId);
+  const [id, setId] = useState(CLIENT_ID || clientId);
   const [error, setError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
-  const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
-  const address = redirectAddress();
 
   async function signIn() {
     if (!id.trim().endsWith(".apps.googleusercontent.com")) {
@@ -62,13 +60,64 @@ function Setup({ clientId }: { clientId: string }) {
         Your study sets, quiz progress, tutoring sessions, plans, added files and textbooks are kept the same on every device with
         this extension, in a private folder in your Google Drive.
       </p>
+      {!CLIENT_ID && (
+        <p>
+          To set this up, Google needs a client ID for the extension. You create it once and use it on all your devices.{" "}
+          <a href={SETUP_STEPS} target="_blank" rel="noreferrer">
+            See how to create a client ID
+          </a>
+        </p>
+      )}
+      {hasOwnAddress() && <OwnAddress />}
+      <form
+        class="stack"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void signIn();
+        }}
+      >
+        {!CLIENT_ID && (
+          <label class="field">
+            <span>Google client ID</span>
+            <input
+              ref={input}
+              type="text"
+              autocomplete="off"
+              spellcheck={false}
+              value={id}
+              placeholder="…apps.googleusercontent.com"
+              aria-describedby={error ? errorId : undefined}
+              onInput={(e) => {
+                setId(e.currentTarget.value);
+                setError(null);
+              }}
+            />
+          </label>
+        )}
+        {error && (
+          <p id={errorId} class="error wrap-anywhere" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" class="primary start" disabled={signingIn}>
+          {signingIn ? "Signing in…" : "Sign in with Google"}
+        </button>
+      </form>
+    </>
+  );
+}
+
+/** For copies loaded from a folder. Google only signs in extensions whose address it has been given. */
+function OwnAddress() {
+  const [copied, setCopied] = useState(false);
+  const address = redirectAddress();
+  return (
+    <>
       <p>
-        To set this up, Google needs a client ID for the extension. You create it once and use it on all your devices.{" "}
-        <a href={SETUP_STEPS} target="_blank" rel="noreferrer">
-          See how to create a client ID
-        </a>
+        This copy was loaded from a folder, so it has its own address. Before you sign in for the first time, add it to the Google
+        client's "Authorized redirect URIs".
       </p>
-      <p>Add this address to the client's "Authorized redirect URIs". Do this once for each device, because the address can differ.</p>
       <div class="row">
         <code class="command grow">{address}</code>
         <button
@@ -81,39 +130,6 @@ function Setup({ clientId }: { clientId: string }) {
           {copied ? "Copied" : "Copy address"}
         </button>
       </div>
-      <form
-        class="stack"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void signIn();
-        }}
-      >
-        <label class="field">
-          <span>Google client ID</span>
-          <input
-            ref={input}
-            type="text"
-            autocomplete="off"
-            spellcheck={false}
-            value={id}
-            placeholder="…apps.googleusercontent.com"
-            aria-describedby={error ? errorId : undefined}
-            onInput={(e) => {
-              setId(e.currentTarget.value);
-              setError(null);
-            }}
-          />
-        </label>
-        {error && (
-          <p id={errorId} class="error wrap-anywhere" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" class="primary start" disabled={signingIn}>
-          {signingIn ? "Signing in…" : "Sign in with Google"}
-        </button>
-      </form>
     </>
   );
 }
@@ -162,7 +178,7 @@ function Syncing({ state }: { state: SyncState }) {
       )}
       <div class="row">
         {needsSignIn ? (
-          <button class="primary" disabled={busy} onClick={() => run(() => connect(state.clientId))}>
+          <button class="primary" disabled={busy} onClick={() => run(() => connect(CLIENT_ID || state.clientId))}>
             {busy ? "Signing in…" : "Sign in to Google again"}
           </button>
         ) : (

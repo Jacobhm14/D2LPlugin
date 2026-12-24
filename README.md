@@ -53,18 +53,23 @@ After pulling changes, run `npm run build` again and click the reload icon on th
 
 Sign in with the same Google account on each device, and your study sets, quiz progress and written answers, missed questions, tutoring sessions, plans, syllabus notes, added pages and files, and textbooks are the same on all of them. It's off until you turn it on. Everything goes through a hidden folder in your own Google Drive that only this extension can open; the extension can't see the rest of your Drive.
 
-Google needs to know which app is asking, so there's some setup. Do this part once:
+To turn it on, open **Settings → Memory → Sync between devices** and click **Sign in with Google**. That's all it takes when the extension comes from a store and has a Google client ID built in. Until then, there's some setup, because Google needs to know which app is asking.
+
+Do this part once:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name), then turn on the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) for it.
 2. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**. Enter a name and your email, and choose **External** as the audience.
 3. Under **Audience**, click **Publish app**. Otherwise Google only lets listed test users in, and signs them out every seven days. The extension only asks for its own Drive folder, so Google doesn't need to review it.
 4. Under **Clients**, create a client of type **Web application** and keep its page open.
+5. Put its client ID in `CLIENT_ID` in `src/lib/google.ts` and run `npm run build`. It ends in `.apps.googleusercontent.com`, and it isn't a secret; you don't need the client secret. Every copy built from then on has it. If you skip this step, Settings asks for the ID on each device instead.
 
-Then on each device:
+Then on each device where the extension is loaded from a folder:
 
-1. Install the extension and open **Settings → Memory → Sync between devices**.
+1. Open **Settings → Memory → Sync between devices**.
 2. Copy the address shown there into the client's **Authorized redirect URIs** and save. Each device usually has its own address. Google can take a few minutes to start accepting a new one.
-3. Paste the client ID (it ends in `.apps.googleusercontent.com`; you don't need the secret) and click **Sign in with Google**.
+3. Click **Sign in with Google**.
+
+If you publish the extension in a store, every copy from that store has the same address, so list it in the client once and skip these steps. It's `https://<extension ID>.chromiumapp.org/`, with the ID the store gives the extension.
 
 Good to know:
 

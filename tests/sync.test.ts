@@ -127,6 +127,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", drive);
   vi.stubGlobal("chrome", {
     storage: { local: area("local"), session: area("session") },
+    runtime: { getManifest: () => ({}) },
     identity: { getRedirectURL: () => "https://abc.chromiumapp.org/", launchWebAuthFlow: signIn },
   });
   laptop = newDevice();
@@ -403,6 +404,14 @@ describe("when something goes wrong", () => {
     on(newDevice());
     await expect(connect(CLIENT)).rejects.toThrow(/didn't finish/);
     expect((await loadSyncState()).on).toBe(false);
+  });
+
+  it("only talks about setup to people who have to do it", async () => {
+    on(newDevice());
+    signIn.mockRejectedValue(new Error("The user did not approve access."));
+    await expect(connect(CLIENT)).rejects.toThrow(/check the client ID/);
+    chrome.runtime.getManifest = () => ({ update_url: "https://clients2.google.com/service/update2/crx" }) as chrome.runtime.Manifest;
+    await expect(connect(CLIENT)).rejects.toThrow(/^Google sign-in didn't finish\. Try again\.$/);
   });
 
   it("stops part-way when syncing is turned off", async () => {

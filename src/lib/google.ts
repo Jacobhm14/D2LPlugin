@@ -1,6 +1,12 @@
 // Signs in to Google, and keeps files in the app's own hidden folder in the student's Google Drive.
 // Only this extension can open that folder, and it can't open anything else in the Drive.
 
+/**
+ * The Google client ID that comes with the extension (README, "Sync between devices"). It isn't a secret.
+ * With one here, syncing takes a single click. While it's empty, Settings asks for one.
+ */
+export const CLIENT_ID: string = "";
+
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const FILES = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -26,6 +32,12 @@ export class DriveError extends Error {
 
 /** The address Google sends the student back to. It has to be listed in the OAuth client's settings. */
 export const redirectAddress = (): string => chrome.identity.getRedirectURL();
+
+/**
+ * Copies from a store all share one address, which is listed already. One loaded from a folder has its own,
+ * so whoever loaded it has to list it. Only stores add an update address to the manifest.
+ */
+export const hasOwnAddress = (): boolean => !chrome.runtime.getManifest().update_url;
 
 interface Token {
   token: string;
@@ -74,7 +86,9 @@ export async function requestToken({ clientId, email }: SignIn, interactive: boo
   if (!token || answer.get("state") !== state) {
     if (!interactive) throw new SignInNeededError();
     throw new SignInNeededError(
-      "Google sign-in didn't finish. If Google showed an error, check the client ID and that the redirect address is in its settings, then try again.",
+      hasOwnAddress()
+        ? "Google sign-in didn't finish. If Google showed an error, check the client ID and that this copy's address is in its settings, then try again."
+        : "Google sign-in didn't finish. Try again.",
     );
   }
   if (!answer.get("scope")?.split(" ").includes(SCOPE)) {
