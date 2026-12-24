@@ -1062,7 +1062,7 @@ async function runTurn(settings: Settings, id: string, action: TutorAction, sign
   });
   const stored = await getTutorSession(id);
   if (signal.aborted || !stored) throw new ClaudeError("Cancelled.");
-  if (stored.turn !== before.turn) throw new ClaudeError("This session continued in another window. Your answer wasn't sent.");
+  if (stored.turn !== before.turn) throw new ClaudeError("This session continued in another window or on another device. Your answer wasn't sent.");
   const after = applyTurn(before, action, reply);
   await saveSession(after);
   return after;

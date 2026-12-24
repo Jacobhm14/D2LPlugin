@@ -4,20 +4,21 @@
   "short_name": "D2L Study",
   "version": "0.1.0",
   "description": "Turns Brightspace course content into study material and builds weekly plans with Claude.",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "130",
   "action": { "default_title": "Open D2L Study & Planner" },
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+S" } }
   },
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "src/sidepanel/index.html" },
-  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "nativeMessaging", "tabs", "webNavigation"],
+  "permissions": ["sidePanel", "storage", "unlimitedStorage", "scripting", "nativeMessaging", "tabs", "webNavigation", "identity", "alarms"],
   "host_permissions": [
     "https://kennesaw.view.usg.edu/*",
     "https://*.brightspace.com/*",
     "https://*.kaltura.com/*",
     "https://mediaspace.kennesaw.edu/*",
-    "https://api.anthropic.com/*"
+    "https://api.anthropic.com/*",
+    "https://www.googleapis.com/*"
   ],
   "optional_host_permissions": ["https://*/*"],
   "icons": {

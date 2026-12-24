@@ -1,9 +1,10 @@
 import type { Ref } from "preact";
 import { useEffect, useId, useReducer, useRef, useState } from "preact/hooks";
 import type { Course } from "../lib/d2l";
-import { addTextbook, deleteTextbook, listTextbooks, type TextbookInfo } from "../lib/textbooks";
+import { deleteTextbook, listTextbooks, type TextbookInfo } from "../lib/textbook-store";
+import { addTextbook } from "../lib/textbooks";
 import { CourseSelect } from "./CourseSelect";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, useArrivals } from "./hooks";
 import { ConfirmDelete, FileButton, Icon } from "./parts";
 import "./textbooks.css";
 
@@ -66,6 +67,8 @@ function useTextbooks() {
   const [books, setBooks] = useState<TextbookInfo[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [arrivals, reload] = useReducer((n: number) => n + 1, 0);
+  useArrivals("textbooks", () => reload(0));
   useEffect(() => {
     let latest = 0;
     const load = async () => {
@@ -85,7 +88,7 @@ function useTextbooks() {
       latest = -1;
       listeners.delete(listener);
     };
-  }, []);
+  }, [arrivals]);
   return { books, failed };
 }
 
@@ -214,7 +217,8 @@ export function MemorySettings() {
         </section>
       ))}
       <p class="muted small">
-        A book's text stays in this browser. Only the pages used for a study set or session are sent to Claude.
+        A book's text stays in this browser, and in your Google Drive if you sync. Only the pages used for a study set or session
+        are sent to Claude.
       </p>
     </div>
   );

@@ -1,8 +1,8 @@
 import { createContext } from "preact";
-import { useContext } from "preact/hooks";
+import { useContext, useEffect, useReducer, useRef } from "preact/hooks";
 import type { Course, D2LClient } from "../lib/d2l";
 import type { OpenTab } from "../lib/open-page";
-import type { Settings } from "../lib/storage";
+import { watchArrivals, type Settings, type SyncedName } from "../lib/storage";
 
 export interface AppCtx {
   settings: Settings;
@@ -29,6 +29,28 @@ export function useApp(): AppCtx {
   const c = useContext(Ctx);
   if (!c) throw new Error("App context missing");
   return c;
+}
+
+/** Calls back with the ids of items of one kind that were changed or deleted on another device. */
+export function useArrivals(name: SyncedName, onArrive: (ids: string[]) => void): void {
+  const latest = useRef(onArrive);
+  latest.current = onArrive;
+  useEffect(
+    () =>
+      watchArrivals((arrived) => {
+        if (arrived.name === name) latest.current(arrived.ids);
+      }),
+    [name],
+  );
+}
+
+/** Counts how often a set's progress came from another device. In a key, it makes the set's questions load it. */
+export function useProgressArrivals(setId: string | undefined): number {
+  const [count, add] = useReducer((n: number) => n + 1, 0);
+  useArrivals("studyProgress", (ids) => {
+    if (setId !== undefined && ids.includes(setId)) add(0);
+  });
+  return count;
 }
 
 /** Courses in the current term: recently started and not long finished. */

@@ -4,6 +4,7 @@ import {
   inOrder, isPartDone, loadQuiz, nextQuestion, pickOption, quizScore, saveQuiz, startQuiz, type QuizState,
 } from "../lib/progress";
 import type { StudySet } from "../lib/schemas";
+import { useProgressArrivals } from "./hooks";
 import { Icon, StepBar } from "./parts";
 import { shuffle } from "./shuffle";
 
@@ -15,9 +16,10 @@ type Props = {
 
 export function Quiz(props: Props) {
   const { saved } = props;
+  const arrivals = useProgressArrivals(saved?.id);
   if (!saved) return <QuizRun {...props} />;
-  // Regenerated questions get a new key, so nothing carries over from the old ones.
-  return <SavedQuiz key={`${saved.id}:${saved.revision?.quiz ?? ""}`} {...props} saved={saved} />;
+  // Regenerated questions get a new key, so nothing carries over from the old ones. So does progress from another device.
+  return <SavedQuiz key={`${saved.id}:${saved.revision?.quiz ?? ""}:${arrivals}`} {...props} saved={saved} />;
 }
 
 function SavedQuiz(props: Props & { saved: SavedSet }) {

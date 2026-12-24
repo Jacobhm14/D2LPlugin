@@ -8,7 +8,7 @@ import { planToIcs } from "../lib/ics";
 import { deletePlan, getDigest, listPlans, saveDigest, savePlan, type SavedPlan } from "../lib/library";
 import type { WeekPlan } from "../lib/schemas";
 import { CoursesPending } from "./CourseSelect";
-import { currentCourses, errorMessage, useApp } from "./hooks";
+import { currentCourses, errorMessage, useApp, useArrivals } from "./hooks";
 import { ActionBar, BackButton, Disclosure, Icon, SavedRow } from "./parts";
 
 interface CourseRow {
@@ -39,6 +39,12 @@ export function PlannerTab() {
 
   const refreshPlans = () => listPlans().then(setPlans);
   useEffect(() => void refreshPlans(), []);
+  useArrivals("plans", async (ids) => {
+    const list = await listPlans();
+    setPlans(list);
+    // Removing a block saves the whole open plan, so an old one would undo what arrived.
+    setPlan((open) => (open && ids.includes(open.id) ? (list.find((p) => p.id === open.id) ?? null) : open));
+  });
 
   // Build course rows and look for syllabus files in each course.
   useEffect(() => {
@@ -156,7 +162,10 @@ export function PlannerTab() {
     return (
       <PlanView
         saved={plan}
-        onBack={() => setPlan(null)}
+        onBack={() => {
+          setPlan(null);
+          void refreshPlans(); // Blocks may have been removed. Reopening the old plan would bring them back.
+        }}
         onChange={async (p) => {
           const rec = { ...plan, plan: p };
           setPlan(rec);

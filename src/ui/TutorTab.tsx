@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clearMiss, listMissed, type MissedQuestion } from "../lib/library";
-import { useApp } from "./hooks";
+import { useApp, useArrivals } from "./hooks";
 import { BackButton, Disclosure, Segmented } from "./parts";
 import { Quiz } from "./Quiz";
 import { TutorHome } from "./TutorHome";
@@ -17,6 +17,7 @@ export function TutorTab({ visible }: { visible: boolean }) {
   useEffect(() => {
     if (visible) refresh();
   }, [visible, part]);
+  useArrivals("missedQuestions", refresh);
 
   // The tutor loads course content from D2L, so it waits until it's first opened. After that it stays.
   const tutorOpened = useRef(false);

@@ -8,6 +8,7 @@ import { SettingsTab } from "./SettingsTab";
 import { StudyTab } from "./StudyTab";
 import { TutorTab } from "./TutorTab";
 import { followTheme } from "./theme";
+import { useAutoSync } from "./useSync";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "study", label: "Study" },
@@ -28,6 +29,7 @@ export function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pageContext, setPageContext] = useState<AppCtx["pageContext"]>(null);
   const [openTab, setOpenTab] = useState<AppCtx["openTab"]>(null);
+  useAutoSync();
 
   useEffect(() => {
     loadSettings().then((s) => {

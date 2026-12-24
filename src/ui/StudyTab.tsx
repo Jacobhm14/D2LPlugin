@@ -5,7 +5,7 @@ import { getRegeneration, watchRegenerations } from "../lib/regenerate";
 import { readSources } from "../lib/sources";
 import { useCourseFilter } from "./CourseFilter";
 import { DIFFICULTY_NAMES, DifficultySelect, useBaseDifficulty } from "./DifficultySelect";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, useArrivals } from "./hooks";
 import { NumField } from "./NumField";
 import { ActionBar, BackButton, Disclosure, SavedRow, Segmented } from "./parts";
 import { pickedHint, SourcePicker, useSourcePicker } from "./SourcePicker";
@@ -38,6 +38,7 @@ export function StudyTab() {
       if (!r.status) void refreshSaved();
     });
   }, []);
+  useArrivals("studySets", () => void refreshSaved());
 
   async function generate() {
     if (!course || !itemCount) return;

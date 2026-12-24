@@ -24,7 +24,7 @@ It reads D2L using your existing login, so you don't need an API key from your s
 
 On other systems, or to pay per request instead, set **Use Claude with** to **An Anthropic API key** and paste a key from [console.anthropic.com](https://console.anthropic.com/settings/keys). It's stored only in the extension's local storage.
 
-If you move this folder or the extension's ID changes, run the command from Settings again.
+If you move this folder or the extension's ID changes, run the command from Settings again. If you use syncing, also add the new address it shows to your Google client (see [Sync between devices](#sync-between-devices)).
 
 After pulling changes, run `npm run build` again and click the reload icon on the extension card.
 
@@ -45,9 +45,40 @@ After pulling changes, run `npm run build` again and click the reload icon on th
   - Outlook on the web: Calendar → Add calendar → Upload from file.
 - **Settings → Memory:** your textbooks. Choose a course and click **Add textbook PDF**. From then on, study sets, new questions and tutoring sessions in that course use it without being asked:
   - **Which chapter:** the one named in a file's title, on its first slides or in its module ("Ch. 8", "Chapters 3-5"), or in your **Focus** or **Topic**. If none is named, or its content doesn't match what the file covers (say, because the course follows another edition), Claude gets the chapters whose text matches best.
-  - **What's sent:** the best-matching pages first, then the rest of a named chapter, or the pages around the matches otherwise, up to about 30,000 tokens per study set or session. The rest of the book stays in this browser. A set's "From" line shows the chapters used.
+  - **What's sent:** the best-matching pages first, then the rest of a named chapter, or the pages around the matches otherwise, up to about 30,000 tokens per study set or session. The rest of the book isn't sent. A set's "From" line shows the chapters used.
   - **Which PDFs work:** ones with selectable text; scans have to go through OCR first. Chapters come from the PDF's bookmarks or its "Chapter N" headings. A book without either is matched page by page. A PDF of a single chapter works too, best with a name like "ch08.pdf". If a PDF has no printed page numbers, citations say "PDF p. N".
 - **Settings → General:** model choice (Opus 5.6 by default; Sonnet 5.6 and Haiku 5.5 are cheaper, and Opus 5.5 and Sonnet 5.5 are still available), planner hours and commitments, light or dark theme, and a usage counter. Changes save as you make them.
+
+## Sync between devices
+
+Sign in with the same Google account on each device, and your study sets, quiz progress and written answers, missed questions, tutoring sessions, plans, syllabus notes, added pages and files, and textbooks are the same on all of them. It's off until you turn it on. Everything goes through a hidden folder in your own Google Drive that only this extension can open; the extension can't see the rest of your Drive.
+
+To turn it on, open **Settings → Memory → Sync between devices** and click **Sign in with Google**. That's all it takes when the extension comes from a store and has a Google client ID built in. Until then, there's some setup, because Google needs to know which app is asking.
+
+Do this part once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name), then turn on the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) for it.
+2. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**. Enter a name and your email, and choose **External** as the audience.
+3. Under **Branding**, fill in the app name, support email, homepage and privacy policy link, and list the links' domain under **Authorized domains**. This repository's page and its [PRIVACY.md](PRIVACY.md) work, with `github.com` as the domain. Leave the logo empty, since adding one means Google has to review the app. Then, under **Audience**, click **Publish app**. Otherwise Google only lets listed test users in, and signs them out every seven days. The extension only asks for its own Drive folder, so Google doesn't need to review it.
+4. Under **Clients**, create a client of type **Web application** and keep its page open.
+5. Put its client ID in `CLIENT_ID` in `src/lib/google.ts` and run `npm run build`. It ends in `.apps.googleusercontent.com`, and it isn't a secret; you don't need the client secret. Every copy built from then on has it. If you skip this step, Settings asks for the ID on each device instead.
+
+Then on each device where the extension is loaded from a folder:
+
+1. Open **Settings → Memory → Sync between devices**.
+2. Copy the address shown there into the client's **Authorized redirect URIs** and save. Each device usually has its own address. Google can take a few minutes to start accepting a new one.
+3. Click **Sign in with Google**.
+
+If you publish the extension in a store, every copy from that store has the same address, so list it in the client once and skip these steps. It's `https://<extension ID>.chromiumapp.org/`, with the ID the store gives the extension.
+
+Good to know:
+
+- **When it syncs:** when you open the panel, a few seconds after each change, and every minute while the panel is open. What you changed just before closing the panel is sent within about a minute, as long as the browser stays open.
+- **Same thing changed in two places:** the latest change to a study set, tutoring session or plan is the one that's kept, whole. A set's quiz progress and written answers count as one thing. Let one device finish syncing before you carry on with the same session on another.
+- **Deleting:** what you delete on one device is deleted on the others too.
+- **What doesn't sync:** settings, your API key, the usage counter, and answers you've typed to the tutor but not sent.
+- **Signing in again:** as long as you're signed in to Google in that browser, you stay connected. If not, Settings asks you to sign in again.
+- **Stopping:** **Stop syncing** leaves everything on the device and in Drive. To delete the copy in Drive, open Drive's settings, then **Manage apps**, find the app and choose **Delete hidden app data**.
 
 ## Supported files
 
@@ -58,7 +89,7 @@ PDF (sent to Claude as-is, so diagrams and scanned pages work), Word (.docx), Po
 ```bash
 npm run dev        # rebuilds dist/ on change and reloads the extension
 npm run typecheck
-npm test
+npm test           # needs Node.js 24.5 or newer
 ```
 
 Load `dist` once with **Load unpacked**, keep **Developer mode** on (Chrome disables the extension on reload otherwise), then leave `npm run dev` running. While the side panel is open:
@@ -82,13 +113,16 @@ Code layout:
 | `src/lib/regenerate.ts` | Replaces a set's quiz or written questions |
 | `src/lib/progress.ts` | Remembers where you are in each quiz and your written answers |
 | `src/lib/tutor.ts` | The Socratic tutor: prompts, and the rules that decide levels and phases |
-| `src/lib/textbooks.ts`, `src/lib/chapters.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), finding the matching chapters and pages, and PDF text extraction |
+| `src/lib/storage.ts` | Everything saved in the browser, and when each synced item last changed |
+| `src/lib/sync.ts`, `src/lib/google.ts` | Syncs saved items through Google Drive, and the Google sign-in |
+| `src/lib/textbooks.ts`, `src/lib/textbook-store.ts`, `src/lib/chapters.ts`, `src/lib/pdf.ts` | Textbook storage (IndexedDB), finding the matching chapters and pages, and PDF text extraction |
 | `src/lib/ics.ts` | Outlook/iCalendar export |
 | `src/ui/*` | Side panel UI (Preact) |
 | `src/ui/parts.tsx`, `src/sidepanel/styles.css` | The shared buttons, lists, bars and colors every tab is built from |
 
 ## Notes
 
+- What the extension stores and sends is described in the [privacy policy](PRIVACY.md).
 - Use it in line with your courses' AI policies. It's built for studying your own materials, not for graded quizzes or assignments.
 - On a Claude plan, requests count toward the same usage limits as Claude and Claude Code. The extension never sees your Claude login, and Claude Code runs with all its tools turned off.
 - Using your plan this way is for running the extension yourself. Anthropic [doesn't allow](https://code.claude.com/docs/en/legal-and-compliance) developers to offer Claude.ai login in their own products or route requests through users' plans, so if you publish this for others, use API keys or get Anthropic's approval.

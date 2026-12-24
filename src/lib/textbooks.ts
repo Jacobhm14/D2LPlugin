@@ -1,32 +1,11 @@
-// Textbooks the student uploads. Each PDF is read once and only its text is kept (in IndexedDB, on this
-// device). When a study set or tutoring session is made, the chapters that go with the course material are
+// Textbooks the student uploads. Each PDF is read once and only its text is kept (see textbook-store.ts).
+// When a study set or tutoring session is made, the chapters that go with the course material are
 // found, and the pages that fit best are sent along.
 
 import { chapterHeading, findChapters, mentionedChapters, type Chapter } from "./chapters";
 import type { ExtractedSource } from "./extract";
 import { extractPdf } from "./pdf";
-
-export interface TextbookInfo {
-  /** Course plus a hash of the file, so the same file can't be stored twice for a course. */
-  id: string;
-  courseId: number;
-  /** For when the course is no longer in the student's list. Missing on books added in older versions. */
-  courseName?: string;
-  title: string;
-  fileName: string;
-  pageCount: number;
-  /** Missing on books added in older versions. */
-  chapterCount?: number;
-  addedAt: string;
-}
-
-interface StoredText {
-  id: string;
-  pages: string[];
-  labels: (string | null)[] | null;
-  /** Missing on books added in older versions. */
-  chapters?: Chapter[];
-}
+import { getInfo, getText, listTextbooks, saveTextbook, type TextbookInfo } from "./textbook-store";
 
 /** What retrieval needs to know about a book. */
 export interface Book {
@@ -36,62 +15,7 @@ export interface Book {
   chapters: Chapter[];
 }
 
-// ---------------- Storage ----------------
-
-const BOOKS = "books";
-const TEXT = "text";
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("textbooks", 1);
-    req.onupgradeneeded = () => {
-      req.result.createObjectStore(BOOKS, { keyPath: "id" }).createIndex("courseId", "courseId");
-      // Kept apart from BOOKS so listing books doesn't load megabytes of text.
-      req.result.createObjectStore(TEXT, { keyPath: "id" });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-/** Runs one transaction over both stores and resolves once it has been committed. */
-async function transact<T>(mode: IDBTransactionMode, run: (tx: IDBTransaction) => IDBRequest<T>): Promise<T> {
-  const db = await openDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction([BOOKS, TEXT], mode);
-      tx.onabort = () => reject(tx.error);
-      try {
-        const req = run(tx);
-        tx.oncomplete = () => resolve(req.result);
-      } catch (e) {
-        reject(e);
-        tx.abort(); // Otherwise whatever was written before the error would stay.
-      }
-    });
-  } finally {
-    db.close();
-  }
-}
-
-/** One course's textbooks, or all of them, oldest first. */
-export async function listTextbooks(courseId?: number): Promise<TextbookInfo[]> {
-  const books = await transact<TextbookInfo[]>("readonly", (tx) =>
-    tx.objectStore(BOOKS).index("courseId").getAll(courseId),
-  );
-  return books.sort((a, b) => a.addedAt.localeCompare(b.addedAt));
-}
-
-export async function deleteTextbook(id: string): Promise<void> {
-  await transact("readwrite", (tx) => {
-    tx.objectStore(BOOKS).delete(id);
-    return tx.objectStore(TEXT).delete(id);
-  });
-}
-
-const getInfo = (id: string) =>
-  transact<TextbookInfo | undefined>("readonly", (tx) => tx.objectStore(BOOKS).get(id));
-const getText = (id: string) => transact<StoredText | undefined>("readonly", (tx) => tx.objectStore(TEXT).get(id));
+// ---------------- Adding ----------------
 
 /**
  * Reads a PDF and stores its text for a course. Adding a file the course already has returns the existing
@@ -129,10 +53,7 @@ export async function addTextbook(
       addedAt: new Date().toISOString(),
     };
     if (signal?.aborted) throw new Error("Cancelled.");
-    await transact("readwrite", (tx) => {
-      tx.objectStore(BOOKS).put(info);
-      return tx.objectStore(TEXT).put({ id, pages, labels, chapters } satisfies StoredText);
-    });
+    await saveTextbook({ info, text: { id, pages, labels, chapters } });
     return info;
   } catch (e) {
     throw explain(e, file.name);

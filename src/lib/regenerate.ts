@@ -127,7 +127,7 @@ async function replaceQuestions(
   );
   if (!Object.values(part)[0]?.length) throw new ClaudeError("Claude didn't return any questions. Try again.");
 
-  await changeCollection<SavedSet>(SETS, (sets) => {
+  await changeCollection<SavedSet>(SETS, setId, (sets) => {
     if (signal.aborted) throw new ClaudeError("Cancelled.");
     // The other kind of question may have been replaced since, so build on what's stored now.
     const now = sets[setId];

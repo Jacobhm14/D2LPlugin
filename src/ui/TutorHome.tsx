@@ -14,7 +14,7 @@ import {
   type TutorSession,
 } from "../lib/tutor";
 import { useCourseFilter } from "./CourseFilter";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, useArrivals } from "./hooks";
 import { ActionBar, BackButton, Icon, SavedRow } from "./parts";
 import { pickedHint, SourcePicker, useSourcePicker, type Picker } from "./SourcePicker";
 import { TutorView } from "./TutorView";
@@ -52,6 +52,11 @@ export function TutorHome({ visible, missed, workOn }: Props) {
   useEffect(() => {
     if (visible) void refreshSessions();
   }, [visible]);
+  useArrivals("tutorSessions", () => {
+    // The first sessions would put the list in place of a form that's being filled in.
+    if (sessions?.length === 0 && (itemCount > 0 || topic)) setStarting(true);
+    void refreshSessions();
+  });
 
   const showSessions = () => {
     setTutoring(null);

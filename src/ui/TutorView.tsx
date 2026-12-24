@@ -14,7 +14,7 @@ import {
   type TutorAction,
   type TutorSession,
 } from "../lib/tutor";
-import { errorMessage, useApp } from "./hooks";
+import { errorMessage, useApp, useArrivals } from "./hooks";
 import { Markdown } from "./markdown";
 import { MadeFrom, Working } from "./parts";
 import { SkillMap } from "./SkillMap";
@@ -110,6 +110,18 @@ function useTutor(initial: TutorSession) {
       mounted.current = false;
     };
   }, []);
+
+  // A running request finds out for itself that the session has moved on, and shows it then.
+  useArrivals("tutorSessions", async (ids) => {
+    if (!ids.includes(id) || getTurnInFlight(id)) return;
+    const stored = await getTutorSession(id);
+    if (!mounted.current || !stored || getTurnInFlight(id)) return;
+    setSession(stored);
+    if (!failure || stored.turn === session.turn) return;
+    setFailure(null);
+    // The draft still says the answer was sent. With the session further along, it would count as answered.
+    void saveDraft(id, { text: textRef.current });
+  });
 
   return { session, text, type, working, failure, send };
 }
